@@ -79,6 +79,19 @@ function mergeWithDefaults(partial: Partial<AppContent>): AppContent {
   };
 }
 
+async function ensureTableColumns(
+  tableName: 'image_assets' | 'admin_config',
+  columns: Array<{ name: string; definition: string }>
+): Promise<void> {
+  const info = await dbExecute(`PRAGMA table_info(${tableName})`);
+  const existing = new Set(info.rows.map((row) => String(row.name || '').toLowerCase()));
+  for (const col of columns) {
+    if (!existing.has(col.name.toLowerCase())) {
+      await dbExecute(`ALTER TABLE ${tableName} ADD COLUMN ${col.name} ${col.definition}`);
+    }
+  }
+}
+
 export async function initDatabase(): Promise<void> {
   await dbExecute(`
     CREATE TABLE IF NOT EXISTS app_content (
@@ -102,14 +115,31 @@ export async function initDatabase(): Promise<void> {
     CREATE TABLE IF NOT EXISTS image_assets (
       id TEXT PRIMARY KEY,
       category TEXT NOT NULL,
-      target_path TEXT NOT NULL,
-      source_url TEXT NOT NULL,
+      target_path TEXT NOT NULL DEFAULT '',
+      source_url TEXT NOT NULL DEFAULT '',
       imagekit_file_id TEXT,
-      imagekit_url TEXT NOT NULL,
-      folder_path TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      imagekit_url TEXT NOT NULL DEFAULT '',
+      folder_path TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ''
     )
   `);
+
+  await ensureTableColumns('admin_config', [
+    { name: 'username', definition: "TEXT NOT NULL DEFAULT 'admin'" },
+    { name: 'password_hash', definition: "TEXT NOT NULL DEFAULT ''" },
+    { name: 'salt', definition: "TEXT NOT NULL DEFAULT ''" },
+    { name: 'created_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  ]);
+
+  await ensureTableColumns('image_assets', [
+    { name: 'category', definition: "TEXT NOT NULL DEFAULT 'general'" },
+    { name: 'target_path', definition: "TEXT NOT NULL DEFAULT ''" },
+    { name: 'source_url', definition: "TEXT NOT NULL DEFAULT ''" },
+    { name: 'imagekit_file_id', definition: 'TEXT' },
+    { name: 'imagekit_url', definition: "TEXT NOT NULL DEFAULT ''" },
+    { name: 'folder_path', definition: "TEXT NOT NULL DEFAULT ''" },
+    { name: 'created_at', definition: "TEXT NOT NULL DEFAULT ''" },
+  ]);
 
   const existing = await dbExecute('SELECT data FROM app_content WHERE id = ?', ['main']);
   const now = new Date().toISOString();

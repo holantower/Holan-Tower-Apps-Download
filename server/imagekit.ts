@@ -4,7 +4,7 @@ import net from 'node:net';
 import { dbExecute, getStoredContent, saveStoredContent } from './db.ts';
 import type { AppContent } from '../src/defaultContent.ts';
 
-const IMAGEKIT_ROOT_FOLDER = '/Holan Tower - Download APPS';
+const IMAGEKIT_ROOT_FOLDER = '/Holan_Tower-Download_APPS';
 
 const CATEGORY_FOLDER_MAP: Record<string, string> = {
   logo: `${IMAGEKIT_ROOT_FOLDER}/Logo`,
@@ -268,6 +268,7 @@ export async function fetchPublicImageBuffer(rawUrl: string): Promise<{ buffer: 
 
 export async function uploadToImageKit(options: {
   buffer: Buffer;
+  contentType?: string;
   fileName: string;
   category?: string;
   targetPath?: string;
@@ -280,9 +281,11 @@ export async function uploadToImageKit(options: {
 
   const { category, folderPath } = resolveCategoryFolder(options.category);
   const safeName = options.fileName.replace(/[^a-zA-Z0-9._-]/g, '_') || `holan-tower-${Date.now()}.png`;
+  const mime = options.contentType || 'image/png';
+  const dataUri = `data:${mime};base64,${options.buffer.toString('base64')}`;
 
   const form = new FormData();
-  form.append('file', new Blob([options.buffer]), safeName);
+  form.append('file', dataUri);
   form.append('fileName', safeName);
   form.append('folder', folderPath);
   form.append('useUniqueFileName', 'true');
@@ -298,7 +301,7 @@ export async function uploadToImageKit(options: {
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new Error(`ImageKit আপলোড ব্যর্থ হয়েছে: ${errText || response.status}`);
+    throw new Error(`ImageKit আপলোড ব্যর্থ হয়েছে (${response.status}): ${errText}`);
   }
 
   const payload = (await response.json()) as { url?: string; fileId?: string };
@@ -306,20 +309,24 @@ export async function uploadToImageKit(options: {
     throw new Error('ImageKit থেকে বৈধ ছবির লিংক পাওয়া যায়নি।');
   }
 
-  await dbExecute(
-    `INSERT INTO image_assets (id, category, target_path, source_url, imagekit_file_id, imagekit_url, folder_path, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      crypto.randomUUID(),
-      category,
-      options.targetPath || '',
-      options.sourceUrl || 'upload',
-      payload.fileId || '',
-      payload.url,
-      folderPath,
-      new Date().toISOString(),
-    ]
-  );
+  try {
+    await dbExecute(
+      `INSERT INTO image_assets (id, category, target_path, source_url, imagekit_file_id, imagekit_url, folder_path, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        crypto.randomUUID(),
+        category,
+        options.targetPath || '',
+        options.sourceUrl || 'upload',
+        payload.fileId || '',
+        payload.url,
+        folderPath,
+        new Date().toISOString(),
+      ]
+    );
+  } catch (dbErr) {
+    console.warn('Could not log image_assets row (non-fatal):', dbErr);
+  }
 
   return {
     url: payload.url,
@@ -345,6 +352,25 @@ function inferExtension(contentType: string, sourceUrl: string): string {
   return match ? match[1].toLowerCase() : 'png';
 }
 
+export interface MigrationState {
+  status: 'idle' | 'running' | 'done' | 'error';
+  migratedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  lastError?: string;
+}
+
+let migrationState: MigrationState = {
+  status: 'idle',
+  migratedCount: 0,
+  skippedCount: 0,
+  failedCount: 0,
+};
+
+export function getMigrationState(): MigrationState {
+  return migrationState;
+}
+
 export async function migrateAllContentImages(): Promise<{
   migratedCount: number;
   skippedCount: number;
@@ -356,10 +382,13 @@ export async function migrateAllContentImages(): Promise<{
     throw new Error('ImageKit সার্ভার কী সেট করা নেই। Settings -> Secrets থেকে IMAGEKIT_PRIVATE_KEY এবং IMAGEKIT_URL_ENDPOINT যুক্ত করুন।');
   }
 
+  migrationState = { status: 'running', migratedCount: 0, skippedCount: 0, failedCount: 0 };
+
   const content = await getStoredContent();
   let migratedCount = 0;
   let skippedCount = 0;
   let failedCount = 0;
+  let lastError: string | undefined;
 
   const migrateOne = async (url: string, category: string, targetPath: string, baseName: string): Promise<string> => {
     if (!url || !url.startsWith('http') || isAlreadyOnImageKit(url)) {
@@ -372,6 +401,7 @@ export async function migrateAllContentImages(): Promise<{
       const ext = inferExtension(contentType, url);
       const uploaded = await uploadToImageKit({
         buffer,
+        contentType,
         fileName: `${baseName}.${ext}`,
         category,
         targetPath,
@@ -380,7 +410,9 @@ export async function migrateAllContentImages(): Promise<{
       migratedCount++;
       return uploaded.url;
     } catch (error) {
-      console.error(`Migration failed for ${targetPath}:`, error);
+      const msg = error instanceof Error ? error.message : String(error);
+      console.error(`Migration failed for ${targetPath}:`, msg);
+      lastError = `${targetPath}: ${msg}`;
       failedCount++;
       return url;
     }
@@ -411,5 +443,26 @@ export async function migrateAllContentImages(): Promise<{
   }
 
   const saved = await saveStoredContent(content);
+  migrationState = {
+    status: failedCount > 0 && migratedCount === 0 ? 'error' : 'done',
+    migratedCount,
+    skippedCount,
+    failedCount,
+    lastError,
+  };
   return { migratedCount, skippedCount, failedCount, content: saved };
 }
+
+export function hasLegacyHostedImages(content: AppContent): boolean {
+  const urls = collectContentImageUrls(content);
+  for (const url of urls) {
+    if (
+      url.startsWith('https://i.imghippo.com/') ||
+      url.startsWith('https://vbhplybsodeyxnwksucw.supabase.co/')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+

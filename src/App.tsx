@@ -101,19 +101,21 @@ function inferImageCategory(path: string): string {
 }
 
 const SafeImage = ({ src, alt, className }: { src: string; alt: string; className?: string }) => {
-  const [fallbackToProxy, setFallbackToProxy] = useState(false);
+  const [fallbackMode, setFallbackMode] = useState<'none' | 'direct' | 'proxy'>('none');
 
   useEffect(() => {
-    setFallbackToProxy(false);
+    setFallbackMode('none');
   }, [src]);
 
   const initialSrc = resolveDisplayImageUrl(src);
-  const effectiveSrc =
-    fallbackToProxy && src.startsWith('http') && !initialSrc.startsWith('/api/image-proxy')
-      ? `/api/image-proxy?url=${encodeURIComponent(src)}`
-      : initialSrc;
+  if (!initialSrc) return null;
 
-  if (!effectiveSrc) return null;
+  let effectiveSrc = initialSrc;
+  if (fallbackMode === 'direct' && isSafeImageSrc(src)) {
+    effectiveSrc = src;
+  } else if (fallbackMode === 'proxy' && src.startsWith('http')) {
+    effectiveSrc = `/api/image-proxy?url=${encodeURIComponent(src)}`;
+  }
 
   return (
     <img
@@ -122,8 +124,11 @@ const SafeImage = ({ src, alt, className }: { src: string; alt: string; classNam
       className={className}
       referrerPolicy="no-referrer"
       onError={() => {
-        if (!fallbackToProxy && src.startsWith('http') && !initialSrc.startsWith('/api/image-proxy')) {
-          setFallbackToProxy(true);
+        if (fallbackMode !== 'none') return;
+        if (initialSrc.startsWith('/api/image-proxy') && isSafeImageSrc(src)) {
+          setFallbackMode('direct');
+        } else if (src.startsWith('http') && !initialSrc.startsWith('/api/image-proxy')) {
+          setFallbackMode('proxy');
         }
       }}
     />

@@ -56,11 +56,11 @@ export interface AppContent {
 export const defaultContent: AppContent = {
   buildingName: "হলান টাওয়ার",
   location: "হলান, দক্ষিণখান",
-  logoUrl: "https://i.imghippo.com/files/xPV6164w.png",
+  logoUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Logo/holan-logo_BxxGU2n8Q.png",
   heroTitle1: "আপনার বিল্ডিং ব্যবস্থাপনা",
   heroTitle2: "এখন হাতের মুঠোয়",
   heroSubtitle: "হলান টাওয়ার অ্যাপের মাধ্যমে সার্ভিস চার্জ, ডেসকো লাইভ ব্যালেন্স, ডেসকো রিচার্জ, নোটিশ দেখা এবং মেইনটেন্যান্স আপডেট পাওয়া এখন আরও সহজ ও নিরাপদ।",
-  heroImageUrl: "https://i.imghippo.com/files/GXK1324sH.jpg",
+  heroImageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Hero/holan-hero_CA3d0cl_x.jpg",
   features: [
     {
       icon: "CreditCard",
@@ -123,37 +123,37 @@ export const defaultContent: AppContent = {
       step: "০১",
       title: "ডাউনলোড বাটনে ক্লিক করুন",
       desc: "আমাদের ওয়েবসাইটে থেকে নিচের ডাউনলোড বাটনে ক্লিক করে অ্যাপটি ডাউনলোড শুরু করুন",
-      imageUrl: "https://vbhplybsodeyxnwksucw.supabase.co/storage/v1/object/public/images/public/3xamk8wxrpf.png"
+      imageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Install-Guide/install-step-1_iprYoHhxx.png"
     },
     {
       step: "০২",
       title: "ফাইল ডাউনলড করতে..",
       desc: "ডাউনলোড করতে Download anyway তে ক্লিক করুন",
-      imageUrl: "https://vbhplybsodeyxnwksucw.supabase.co/storage/v1/object/public/images/public/g3pkmf8ffc7.png"
+      imageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Install-Guide/install-step-2__sEzAWv6-.png"
     },
     {
       step: "০৩",
       title: "উপরে ৩ ডট এ ক্লিক করুন",
       desc: "ডাউনলোড ফাইল এ যেতে উপরের ৩ ডট অপশন এ ক্লিক করুন।",
-      imageUrl: "https://vbhplybsodeyxnwksucw.supabase.co/storage/v1/object/public/images/public/4toeayaf79k.png"
+      imageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Install-Guide/install-step-3_lODA6VSmZ.png"
     },
     {
       step: "০৪",
       title: "ডাউনলোড অপশনে যেতে",
       desc: "ডাউনলোড ফাইল গুলো দেখতে Downloads অপটিন ক্লিক করুন ",
-      imageUrl: "https://vbhplybsodeyxnwksucw.supabase.co/storage/v1/object/public/images/public/dbey2ui8a0n.png"
+      imageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Install-Guide/install-step-4_ypVzEqT5V.png"
     },
     {
       step: "০৫",
       title: "আমাদের অ্যাপস",
       desc: "ডাউনলোড অ্যাপ থেকে আমাদের apk ফাইল টি তে ক্লিক করুন",
-      imageUrl: "https://vbhplybsodeyxnwksucw.supabase.co/storage/v1/object/public/images/public/xqmrs1an0vm.png"
+      imageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Install-Guide/install-step-5_1i_hEcfL0.png"
     },
     {
       step: "০৫",
       title: "ইনস্টল করতে",
       desc: "ইনস্টল করতে Package Installer (আইকনসহ) অপশনে ক্লিক করুন।",
-      imageUrl: "https://vbhplybsodeyxnwksucw.supabase.co/storage/v1/object/public/images/public/cm9ue517fe7.png"
+      imageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Install-Guide/install-step-6_rmYRAETk8.png"
     }
   ],
   installTitle: "ইন্সটলেশন গাইড",
@@ -161,10 +161,10 @@ export const defaultContent: AppContent = {
   interfaceTitle: "অ্যাপ ইন্টারফেস",
   interfaceSubtitle: "সহজ এবং ইউজার ফ্রেন্ডলি ডিজাইন",
   interfaceImages: [
-    "https://i.imghippo.com/files/GXK1324sH.jpg",
-    "https://i.imghippo.com/files/QB5788QA.jpg",
-    "https://i.imghippo.com/files/dFI8781Vuo.jpg",
-    "https://i.imghippo.com/files/D5667nqs.jpg"
+    "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Screenshots/screenshot-1_ozdKK340u.jpg",
+    "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Screenshots/screenshot-2_xjNzQMxzC.jpg",
+    "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Screenshots/screenshot-3_6a_jHOebE.jpg",
+    "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Screenshots/screenshot-4_vHXJfX5Zv.jpg"
   ],
   faqs: [
     {
