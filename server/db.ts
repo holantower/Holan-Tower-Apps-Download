@@ -1,0 +1,198 @@
+import { createClient, type Client, type InValue } from '@libsql/client';
+import Database from 'better-sqlite3';
+import { defaultContent, type AppContent } from '../src/defaultContent.ts';
+
+interface DbQueryResult {
+  rows: Array<Record<string, unknown>>;
+  rowsAffected: number;
+}
+
+const FALLBACK_DB_PATH = '/tmp/holan-tower-fallback.db';
+
+let tursoClient: Client | null = null;
+let localDb: InstanceType<typeof Database> | null = null;
+
+function isTursoConfigured(): boolean {
+  const url = (process.env.TURSO_DATABASE_URL || '').trim();
+  const authToken = (process.env.TURSO_AUTH_TOKEN || '').trim();
+  return Boolean(url && authToken);
+}
+
+function getTursoClient(): Client | null {
+  if (!isTursoConfigured()) return null;
+  if (!tursoClient) {
+    tursoClient = createClient({
+      url: process.env.TURSO_DATABASE_URL!.trim(),
+      authToken: process.env.TURSO_AUTH_TOKEN!.trim(),
+    });
+  }
+  return tursoClient;
+}
+
+function getLocalDb(): InstanceType<typeof Database> {
+  if (!localDb) {
+    localDb = new Database(FALLBACK_DB_PATH);
+  }
+  return localDb;
+}
+
+export async function dbExecute(sql: string, args: InValue[] = []): Promise<DbQueryResult> {
+  const client = getTursoClient();
+  if (client) {
+    const result = await client.execute({ sql, args });
+    return {
+      rows: result.rows.map((row) => ({ ...row })),
+      rowsAffected: result.rowsAffected ?? 0,
+    };
+  }
+
+  const db = getLocalDb();
+  const normalized = sql.trim().toUpperCase();
+  const sqliteArgs = args.map((arg) => (arg === undefined ? null : arg)) as Array<string | number | bigint | Buffer | null>;
+
+  if (normalized.startsWith('SELECT') || normalized.startsWith('PRAGMA')) {
+    const rows = db.prepare(sql).all(...sqliteArgs);
+    return { rows, rowsAffected: 0 };
+  }
+
+  const info = db.prepare(sql).run(...sqliteArgs);
+  return { rows: [], rowsAffected: info.changes };
+}
+
+export function getStorageMode(): 'turso' | 'sqlite-fallback' {
+  return isTursoConfigured() ? 'turso' : 'sqlite-fallback';
+}
+
+function mergeWithDefaults(partial: Partial<AppContent>): AppContent {
+  return {
+    ...defaultContent,
+    ...partial,
+    features: Array.isArray(partial.features) && partial.features.length > 0 ? partial.features : defaultContent.features,
+    installSteps: Array.isArray(partial.installSteps) && partial.installSteps.length > 0 ? partial.installSteps : defaultContent.installSteps,
+    interfaceImages: Array.isArray(partial.interfaceImages) && partial.interfaceImages.length > 0 ? partial.interfaceImages : defaultContent.interfaceImages,
+    faqs: Array.isArray(partial.faqs) && partial.faqs.length > 0 ? partial.faqs : defaultContent.faqs,
+    whyFeatures: Array.isArray(partial.whyFeatures) && partial.whyFeatures.length > 0 ? partial.whyFeatures : defaultContent.whyFeatures,
+    appDetails: {
+      ...defaultContent.appDetails,
+      ...(partial.appDetails || {}),
+    },
+  };
+}
+
+export async function initDatabase(): Promise<void> {
+  await dbExecute(`
+    CREATE TABLE IF NOT EXISTS app_content (
+      id TEXT PRIMARY KEY,
+      data TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
+  await dbExecute(`
+    CREATE TABLE IF NOT EXISTS admin_config (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  await dbExecute(`
+    CREATE TABLE IF NOT EXISTS image_assets (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
+      target_path TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      imagekit_file_id TEXT,
+      imagekit_url TEXT NOT NULL,
+      folder_path TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+
+  const existing = await dbExecute('SELECT data FROM app_content WHERE id = ?', ['main']);
+  const now = new Date().toISOString();
+
+  if (existing.rows.length === 0) {
+    await dbExecute(
+      'INSERT INTO app_content (id, data, updated_at) VALUES (?, ?, ?)',
+      ['main', JSON.stringify(defaultContent), now]
+    );
+    return;
+  }
+
+  try {
+    const raw = String(existing.rows[0].data || '{}');
+    const parsed = JSON.parse(raw) as Partial<AppContent>;
+    let updated = mergeWithDefaults(parsed);
+    let dirty = false;
+
+    const hasOldTemplateSteps =
+      !Array.isArray(parsed.installSteps) ||
+      parsed.installSteps.some((step) => typeof step.imageUrl === 'string' && step.imageUrl.includes('picsum.photos/seed/step'));
+
+    if (hasOldTemplateSteps || parsed.heroImageUrl === 'https://i.imghippo.com/files/KbLJ8581V.jpg') {
+      updated = {
+        ...updated,
+        logoUrl: defaultContent.logoUrl,
+        heroImageUrl: defaultContent.heroImageUrl,
+        interfaceImages: defaultContent.interfaceImages,
+        installSteps: defaultContent.installSteps,
+        appDetails: defaultContent.appDetails,
+        faqs: defaultContent.faqs,
+      };
+      dirty = true;
+    }
+
+    const oldHeroSubtitle =
+      'হলান টাওয়ার অ্যাপের মাধ্যমে সার্ভিস চার্জ পরিশোধ, নোটিশ দেখা এবং মেইনটেন্যান্স আপডেট পাওয়া এখন আরও সহজ ও নিরাপদ।';
+    if (
+      parsed.heroSubtitle === oldHeroSubtitle ||
+      (Array.isArray(parsed.features) && parsed.features.length <= 9 && !parsed.features.some((f) => f.title === 'ডেসকো আপডেট'))
+    ) {
+      updated = {
+        ...updated,
+        heroSubtitle: defaultContent.heroSubtitle,
+        features: defaultContent.features,
+      };
+      dirty = true;
+    }
+
+    if (dirty) {
+      await dbExecute(
+        'UPDATE app_content SET data = ?, updated_at = ? WHERE id = ?',
+        [JSON.stringify(updated), now, 'main']
+      );
+    }
+  } catch {
+    await dbExecute(
+      'UPDATE app_content SET data = ?, updated_at = ? WHERE id = ?',
+      [JSON.stringify(defaultContent), now, 'main']
+    );
+  }
+}
+
+export async function getStoredContent(): Promise<AppContent> {
+  const result = await dbExecute('SELECT data FROM app_content WHERE id = ?', ['main']);
+  if (result.rows.length === 0) {
+    return defaultContent;
+  }
+  try {
+    const parsed = JSON.parse(String(result.rows[0].data || '{}')) as Partial<AppContent>;
+    return mergeWithDefaults(parsed);
+  } catch {
+    return defaultContent;
+  }
+}
+
+export async function saveStoredContent(content: AppContent): Promise<AppContent> {
+  const normalized = mergeWithDefaults(content);
+  const now = new Date().toISOString();
+  await dbExecute(
+    `INSERT INTO app_content (id, data, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+    ['main', JSON.stringify(normalized), now]
+  );
+  return normalized;
+}

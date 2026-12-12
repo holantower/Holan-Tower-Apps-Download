@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, FormEvent, ReactNode, ChangeEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent, type ReactNode, type ChangeEvent } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform } from 'motion/react';
-import { supabase, uploadImage } from './lib/supabase';
+import { defaultContent, type AppContent } from './defaultContent';
 import { 
   Download, 
   Moon, 
@@ -35,7 +35,10 @@ import {
   Trash2,
   ImagePlus,
   Save,
-  Upload
+  Upload,
+  Gauge,
+  MessageSquare,
+  CloudUpload
 } from 'lucide-react';
 
 const AnimatedDownloadIcon = ({ size = 24, className = "" }: { size?: number, className?: string }) => (
@@ -61,11 +64,82 @@ const AnimatedDownloadIcon = ({ size = 24, className = "" }: { size?: number, cl
   </svg>
 );
 
+const APK_DOWNLOAD_URL = 'https://localapkbuilder.vercel.app/api/builds/rifat/HolanTower-Official.apk/download';
+
+function isSafeImageSrc(src: string): boolean {
+  const trimmed = (src || '').trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') || trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function resolveDisplayImageUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed || !isSafeImageSrc(trimmed)) return '';
+  if (
+    trimmed.startsWith('https://i.imghippo.com/') ||
+    trimmed.startsWith('https://vbhplybsodeyxnwksucw.supabase.co/')
+  ) {
+    return `/api/image-proxy?url=${encodeURIComponent(trimmed)}`;
+  }
+  return trimmed;
+}
+
+function inferImageCategory(path: string): string {
+  if (path === 'logoUrl') return 'logo';
+  if (path === 'heroImageUrl') return 'hero';
+  if (path.startsWith('interfaceImages')) return 'screenshots';
+  if (path.startsWith('installSteps')) return 'install-guide';
+  return 'general';
+}
+
+const SafeImage = ({ src, alt, className }: { src: string; alt: string; className?: string }) => {
+  const [fallbackToProxy, setFallbackToProxy] = useState(false);
+
+  useEffect(() => {
+    setFallbackToProxy(false);
+  }, [src]);
+
+  const initialSrc = resolveDisplayImageUrl(src);
+  const effectiveSrc =
+    fallbackToProxy && src.startsWith('http') && !initialSrc.startsWith('/api/image-proxy')
+      ? `/api/image-proxy?url=${encodeURIComponent(src)}`
+      : initialSrc;
+
+  if (!effectiveSrc) return null;
+
+  return (
+    <img
+      src={effectiveSrc}
+      alt={alt}
+      className={className}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!fallbackToProxy && src.startsWith('http') && !initialSrc.startsWith('/api/image-proxy')) {
+          setFallbackToProxy(true);
+        }
+      }}
+    />
+  );
+};
+
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
+  const [isMigratingImages, setIsMigratingImages] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -74,6 +148,16 @@ export default function App() {
   const [showBtn, setShowBtn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const scroll = (direction: 'left' | 'right') => {
     if (scrollRef.current) {
@@ -84,116 +168,65 @@ export default function App() {
   };
 
   // Content State
-  const [content, setContent] = useState({
-    buildingName: "হলান টাওয়ার",
-    location: "হলান, দক্ষিণখান",
-    logoUrl: "https://i.imghippo.com/files/xPV6164w.png",
-    heroTitle1: "আপনার বিল্ডিং ব্যবস্থাপনা",
-    heroTitle2: "এখন হাতের মুঠোয়",
-    heroSubtitle: "হলান টাওয়ার অ্যাপের মাধ্যমে সার্ভিস চার্জ পরিশোধ, নোটিশ দেখা এবং মেইনটেন্যান্স আপডেট পাওয়া এখন আরও সহজ ও নিরাপদ।",
-    heroImageUrl: "https://i.imghippo.com/files/KbLJ8581V.jpg",
-    features: [
-      { icon: "CreditCard", title: "সার্ভিস চার্জ পরিশোধ", desc: "বর্তমানে তত্ত্বাবধানে থাকা ব্যক্তির কাছে সার্ভিস চার্জ পরিশোধ করা হচ্ছে। বিকাশ বা নগদের মাধ্যমে খুব শীঘ্রই মাসিক সার্ভিস চার্জ পরিশোধ করার প্রক্রিয়া চালু হবে।" },
-      { icon: "Zap", title: "মিটার রিচার্জ", desc: "আমাদের অ্যাপের মাধ্যমে ডেসকো প্রিপেইড মিটার রিচার্জ করুন ঘরে বসেই Ekpay মাধ্যমে, কোনো ঝামেলা ছাড়াই। (পেমেন্ট অপশন: বিকাশ, নগদ, উপায়, রকেট ও ব্যাংকের মাধ্যমে)" },
-      { icon: "Calculator", title: "আয় ব্যয় হিসাব", desc: "বিল্ডিংয়ের সকল আয়-ব্যয়ের হিসাব স্বচ্ছভাবে সংরক্ষণ ও প্রদর্শন করা হয়।" },
-      { icon: "Phone", title: "জরুরি নম্বর তালিকা", desc: "বিল্ডিং সম্পর্কিত সকলের জরুরি নাম্বার হাতের কাছেই।" },
-      { icon: "Bell", title: "বিল্ডিং নোটিশ বোর্ড", desc: "বিল্ডিংয়ের যেকোনো জরুরি নোটিশ বা ঘোষণা সাথে সাথে জানুন।" },
-      { icon: "ArrowUp", title: "লিফট নির্দেশনা", desc: "লিফট মেইনটেন্যান্স বা সমস্যার আপডেট রিয়েল-টাইমে দেখুন।" },
-      { icon: "Wrench", title: "মেইনটেন্যান্স আপডেট", desc: "পানির পাম্প বা যে কোনো ইলেকট্রিক মেরামতের খবর আগে থেকেই জানুন।" },
-      { icon: "Shield", title: "নিরাপত্তা তথ্য", desc: "নিরাপত্তার জন্য সর্বক্ষণিক গার্ডের ব্যবস্থা।" },
-      { icon: "Calendar", title: "ইভেন্ট ঘোষণা", desc: "কমিউনিটি ইভেন্ট বা মিটিংয়ের সময়সূচি জেনে নিন।" }
-    ],
-    installSteps: [
-      { step: "০১", title: "ডাউনলোড বাটনে ক্লিক করুন", desc: "নিচের ডাউনলোড বাটনে ক্লিক করে অ্যাপটি ডাউনলোড শুরু করুন", imageUrl: "https://picsum.photos/seed/step0/400/300" },
-      { step: "০২", title: "ফাইল ওপেন করে Install চাপুন", desc: "ডাউনলোড শেষ হলে নোটিফিকেশন বার থেকে ফাইলটি ওপেন করুন", imageUrl: "https://picsum.photos/seed/step1/400/300" },
-      { step: "০৩", title: "Unknown Sources Allow করুন", desc: "যদি পারমিশন চায়, তবে সেটিিংস থেকে 'Allow' করে দিন", imageUrl: "https://picsum.photos/seed/step2/400/300" },
-      { step: "০৪", title: "অ্যাপ ওপেন করে লগইন করুন", desc: "আপনার ফ্ল্যাট নম্বর দিয়ে রেজিস্ট্রেশন সম্পন্ন করুন", imageUrl: "https://picsum.photos/seed/step3/400/300" }
-    ],
-    installTitle: "ইন্সটলেশন গাইড",
-    installSubtitle: "মাত্র ৪টি সহজ ধাপে অ্যাপটি আপনার ফোনে সেটআপ করুন",
-    interfaceTitle: "অ্যাপ ইন্টারফেস",
-    interfaceSubtitle: "সহজ এবং ইউজার ফ্রেন্ডলি ডিজাইন",
-    interfaceImages: [
-      "https://picsum.photos/seed/ui1/560/1120",
-      "https://picsum.photos/seed/ui2/560/1120",
-      "https://picsum.photos/seed/ui3/560/1120",
-      "https://picsum.photos/seed/ui4/560/1120"
-    ],
-    faqs: [
-      { q: "অ্যাপ কিভাবে ডাউনলোড করবো?", a: "আমাদের ওয়েবসাইটের 'ডাউনলোড' বাটনে ক্লিক করলেই অ্যাপটি ডাউনলোড শুরু হবে।" },
-      { q: "লগইন সমস্যা হলে কি করবো?", a: "লগইন করতে সমস্যা হলে বিল্ডিং ম্যানেজারের সাথে যোগাযোগ করুন অথবা সাপোর্ট নম্বরে কল করুন।" },
-      { q: "আপডেট কিভাবে পাবো?", a: "অ্যাপের মধ্যেই আপডেটের নোটিফিকেশন পাবেন। সেখান থেকে এক ক্লিকেই আপডেট করা যাবে।" },
-      { q: "আইফোনে কি ব্যবহার করা যাবে?", a: "বর্তমানে এটি শুধুমাত্র অ্যান্ড্রয়েড ব্যবহারকারীদের জন্য। আইওএস ভার্সন শীঘ্রই আসছে।" }
-    ],
-    appDetails: {
-      version: "১.০.০",
-      size: "১৫ মেগাবাইট",
-      developer: "হলান টেক",
-      updateDate: "২৪ ফেব্রুয়ারি ২০২৬",
-      requirement: "Android 8.0+"
-    },
-    whyTitle: "কেন ব্যবহার করবেন?",
-    whySubtitle: "ডিজিটাল জীবনযাত্রার সুবিধা",
-    whyFeatures: [
-      "সময় বাঁচান এবং ঝামেলা মুক্ত থাকুন",
-      "দ্রুত এবং নিরাপদ বিল পরিশোধ ব্যবস্থা",
-      "রিয়েল-টাইম নোটিশ এবং আপডেট",
-      "সিকিউরড কমিউনিকেশন চ্যানেল",
-      "সম্পূর্ণ ডিজিটাল ম্যানেজমেন্ট সিস্টেম"
-    ],
-    footerDesc: "আধুনিক আবাসন ব্যবস্থাপনার এক অনন্য উদাহরণ। আমরা নিশ্চিত করি সর্বোচ্চ নিরাপত্তা এবং নাগরিক সুবিধা।",
-    fbLink: "https://www.facebook.com/holantower",
-    webLink: "https://holantower.vercel.app/",
-    contactEmail: "holantower@gmail.com",
-    contactPhone: "+8801577-601441",
-    contactAddress: "বাড়ি : #৭৫৫, হলান টাওয়ার, হলান, দক্ষিনখান ঢাকা - ১২৩০",
-    mapEmbedUrl: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d912.112!2d90.4152!3d23.8735!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3755c5d0f1a8c5b1%3A0x4a4a4a4a4a4a4a4a!2sHolan%20Tower!5e1!3m2!1sen!2sbd!4v1712880000000!5m2!1sen!2sbd"
-  });
+  const [content, setContent] = useState<AppContent>(defaultContent);
 
   const contentRef = useRef(content);
   useEffect(() => {
     contentRef.current = content;
   }, [content]);
 
+  const adminTokenRef = useRef<string | null>(adminToken);
+  useEffect(() => {
+    adminTokenRef.current = adminToken;
+  }, [adminToken]);
+
   useEffect(() => {
     async function loadContent() {
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://vbhplybsodeyxnwksucw.supabase.co';
-      if (!supabaseUrl || !supabaseUrl.startsWith('http')) {
-        setIsLoading(false);
-        return;
-      }
-
       try {
-        const { data, error } = await supabase
-          .from('app_content')
-          .select('data')
-          .eq('id', 'main')
-          .single();
-        
-        if (data && !error) {
-          setContent(data.data);
-        } else if (error && error.code !== 'PGRST116') {
-          console.error("Supabase load error:", error);
+        const res = await fetch('/api/content', { cache: 'no-store' });
+        if (res.ok) {
+          const payload = await res.json();
+          if (payload?.data) {
+            setContent(payload.data);
+          }
         }
       } catch (e) {
-        console.error("Supabase load error:", e);
+        console.error('Content load error:', e);
       } finally {
         setIsLoading(false);
       }
     }
+
+    async function checkAuthStatus() {
+      try {
+        const res = await fetch('/api/auth/status', { cache: 'no-store' });
+        if (res.ok) {
+          const status = await res.json();
+          setNeedsAdminSetup(Boolean(status.needsSetup));
+        }
+      } catch {
+        // ignore auth status probe failures during load
+      }
+    }
+
     loadContent();
+    checkAuthStatus();
   }, []);
 
   const iconMap: Record<string, ReactNode> = {
     CreditCard: <CreditCard className="w-6 h-6" />,
+    Gauge: <Gauge className="w-6 h-6" />,
     Zap: <Zap className="w-6 h-6" />,
     Calculator: <Calculator className="w-6 h-6" />,
+    MessageSquare: <MessageSquare className="w-6 h-6" />,
     Phone: <Phone className="w-6 h-6" />,
     Bell: <Bell className="w-6 h-6" />,
     ArrowUp: <ArrowUp className="w-6 h-6" />,
     Wrench: <Wrench className="w-6 h-6" />,
     Shield: <Shield className="w-6 h-6" />,
-    Calendar: <Calendar className="w-6 h-6" />
+    Calendar: <Calendar className="w-6 h-6" />,
+    Smartphone: <Smartphone className="w-6 h-6" />,
+    Users: <Users className="w-6 h-6" />
   };
 
   const updateContent = (path: string, value: any, autoSave = false) => {
@@ -204,14 +237,14 @@ export default function App() {
         if (remainingKeys.length === 1) {
           if (Array.isArray(current)) {
             const newArr = [...current];
-            newArr[parseInt(first)] = value;
+            newArr[parseInt(first, 10)] = value;
             return newArr;
           }
           return { ...current, [first]: value };
         }
         if (Array.isArray(current)) {
           const newArr = [...current];
-          newArr[parseInt(first)] = updateRecursive(current[parseInt(first)], rest);
+          newArr[parseInt(first, 10)] = updateRecursive(current[parseInt(first, 10)], rest);
           return newArr;
         }
         return {
@@ -222,8 +255,7 @@ export default function App() {
       
       const newContent = updateRecursive(prev, keys);
       if (autoSave) {
-        // Trigger save with the new content immediately
-        handleSaveToSupabase(true, newContent);
+        handleSaveToServer(true, newContent);
       }
       return newContent;
     });
@@ -247,35 +279,103 @@ export default function App() {
 
   const toggleTheme = () => setDarkMode(!darkMode);
 
-  const handleSaveToSupabase = async (silent = false, dataToSave = contentRef.current) => {
+  const handleSaveToServer = async (silent = false, dataToSave = contentRef.current) => {
+    const token = adminTokenRef.current;
+    if (!token) {
+      if (!silent) showToast('সেভ করার জন্য অনুগ্রহ করে এডমিন লগইন করুন।', 'error');
+      return false;
+    }
+
     try {
-      const { error } = await supabase
-        .from('app_content')
-        .upsert({ 
-          id: 'main', 
-          data: dataToSave
-        });
-      
-      if (error) throw error;
-      
-      if (!silent) alert('সকল পরিবর্তন সফলভাবে Supabase-এ সেভ করা হয়েছে!');
+      const response = await fetch('/api/content', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ data: dataToSave }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401) {
+          setIsAdminLoggedIn(false);
+          setAdminToken(null);
+        }
+        throw new Error(payload.error || 'সার্ভারে সেভ করা যায়নি');
+      }
+
+      if (payload?.data) {
+        setContent(payload.data);
+      }
+      if (!silent) showToast('সকল পরিবর্তন সফলভাবে সার্ভারে সেভ করা হয়েছে!');
       return true;
     } catch (error: any) {
       console.error('Save error:', error);
-      if (!silent) alert('সেভ করতে সমস্যা হয়েছে: ' + (error.message || 'Unknown error. Please check if "app_content" table exists in Supabase.'));
+      if (!silent) showToast('সেভ করতে সমস্যা হয়েছে: ' + (error.message || 'Unknown error'), 'error');
       return false;
     }
   };
 
-  const handleAdminLogin = (e: FormEvent) => {
+  const handleMigrateToImageKit = async () => {
+    const token = adminTokenRef.current;
+    if (!token) {
+      showToast('প্রথমে এডমিন লগইন করুন।', 'error');
+      return;
+    }
+
+    setIsMigratingImages(true);
+    try {
+      const response = await fetch('/api/images/migrate', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || 'ImageKit-এ ছবি স্থানান্তর ব্যর্থ হয়েছে');
+      }
+      if (payload?.content) {
+        setContent(payload.content);
+      }
+      showToast(
+        `ImageKit স্থানান্তর সম্পন্ন: ${payload.migratedCount ?? 0}টি আপলোড, ${payload.skippedCount ?? 0}টি ইতোমধ্যে ImageKit-এ আছে।`
+      );
+    } catch (error: any) {
+      showToast(error.message || 'ImageKit স্থানান্তর ব্যর্থ হয়েছে', 'error');
+    } finally {
+      setIsMigratingImages(false);
+    }
+  };
+
+  const handleAdminLogin = async (e: FormEvent) => {
     e.preventDefault();
-    if (password === '1966') {
+    setLoginError('');
+    setIsAuthSubmitting(true);
+    try {
+      const endpoint = needsAdminSetup ? '/api/auth/setup' : '/api/auth/login';
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.token) {
+        throw new Error(payload.error || 'লগইন ব্যর্থ হয়েছে!');
+      }
+
+      setAdminToken(payload.token);
       setIsAdminLoggedIn(true);
+      setNeedsAdminSetup(false);
       setIsAdminModalOpen(false);
-      setLoginError('');
-      alert('এডমিন প্যানেলে স্বাগতম!');
-    } else {
-      setLoginError('ভুল পাসওয়ার্ড!');
+      setPassword('');
+      showToast('এডমিন প্যানেলে স্বাগতম!');
+    } catch (error: any) {
+      setLoginError(error.message || 'লগইন ব্যর্থ হয়েছে!');
+    } finally {
+      setIsAuthSubmitting(false);
     }
   };
 
@@ -300,28 +400,77 @@ export default function App() {
   const EditableImage = ({ path, src, alt, className }: { path: string, src: string, alt: string, className?: string }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
+    const [isUrlInputOpen, setIsUrlInputOpen] = useState(false);
+    const [urlDraft, setUrlDraft] = useState(src);
 
-    if (!isAdminLoggedIn) return <img src={src} alt={alt} className={className} />;
+    useEffect(() => {
+      setUrlDraft(src);
+    }, [src]);
+
+    if (!isAdminLoggedIn) return <SafeImage src={src} alt={alt} className={className} />;
 
     const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
 
+      const token = adminTokenRef.current;
+      if (!token) {
+        showToast('ছবি আপলোড করতে অনুগ্রহ করে লগইন করুন।', 'error');
+        return;
+      }
+
       setIsUploading(true);
       try {
-        const publicUrl = await uploadImage(file);
-        updateContent(path, publicUrl, true);
-        alert('ছবি সফলভাবে আপলোড হয়েছে!');
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('ফাইল পড়া যায়নি'));
+          reader.readAsDataURL(file);
+        });
+
+        const response = await fetch('/api/images/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            dataUrl,
+            fileName: file.name,
+            category: inferImageCategory(path),
+            targetPath: path,
+          }),
+        });
+
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.url) {
+          throw new Error(payload.error || 'ImageKit আপলোড ব্যর্থ হয়েছে');
+        }
+
+        updateContent(path, payload.url, true);
+        showToast('ছবি সফলভাবে ImageKit-এ আপলোড হয়েছে!');
       } catch (err: any) {
-        alert('আপলোড ব্যর্থ হয়েছে: ' + err.message);
+        showToast('আপলোড ব্যর্থ হয়েছে: ' + (err.message || 'Unknown error'), 'error');
       } finally {
         setIsUploading(false);
+        e.target.value = '';
       }
+    };
+
+    const handleUrlApply = () => {
+      const trimmed = urlDraft.trim();
+      if (!trimmed || !isSafeImageSrc(trimmed)) {
+        showToast('সঠিক http/https ইমেজ URL দিন।', 'error');
+        return;
+      }
+      updateContent(path, trimmed, true);
+      setIsUrlInputOpen(false);
+      showToast('ছবির URL আপডেট করা হয়েছে!');
     };
 
     return (
       <div className={`relative group/img ${className?.includes('w-full') ? 'w-full' : 'inline-block'} ${className?.includes('h-full') ? 'h-full' : ''}`}>
-        <img src={src} alt={alt} className={`${className} ${isUploading ? 'opacity-50' : ''}`} />
+        <SafeImage src={src} alt={alt} className={`${className} ${isUploading ? 'opacity-50' : ''}`} />
         {isUploading && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/20 rounded-lg">
             <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
@@ -334,15 +483,42 @@ export default function App() {
           accept="image/*" 
           onChange={handleFileUpload} 
         />
+        {isUrlInputOpen && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-12 right-2 z-50 w-64 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl space-y-2"
+          >
+            <input
+              type="url"
+              value={urlDraft}
+              onChange={(e) => setUrlDraft(e.target.value)}
+              placeholder="https://..."
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:border-emerald-500"
+            />
+            <div className="flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsUrlInputOpen(false)}
+                className="px-2.5 py-1 text-[10px] font-bold rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                onClick={handleUrlApply}
+                className="px-2.5 py-1 text-[10px] font-bold rounded-lg bg-emerald-600 text-white"
+              >
+                সেভ
+              </button>
+            </div>
+          </div>
+        )}
         <div className="absolute bottom-2 right-2 flex flex-col gap-2 z-40">
           <button 
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              const newUrl = prompt('নতুন ইমেজের URL দিন:', src);
-              if (newUrl) {
-                updateContent(path, newUrl, true);
-              }
+              setIsUrlInputOpen((prev) => !prev);
             }}
             className="bg-slate-700 text-white p-2 rounded-xl shadow-2xl hover:bg-slate-800 transition-all flex items-center gap-1.5 text-[10px] font-bold border-2 border-white dark:border-slate-900 hover:scale-110 active:scale-95"
             title="URL পরিবর্তন করুন"
@@ -366,10 +542,7 @@ export default function App() {
             onClick={async (e) => {
               e.preventDefault();
               e.stopPropagation();
-              const success = await handleSaveToSupabase();
-              if (success) {
-                // Optional feedback
-              }
+              await handleSaveToServer();
             }}
             className="bg-blue-600 text-white p-2 rounded-xl shadow-2xl hover:bg-blue-700 transition-all flex items-center gap-1.5 text-[10px] font-bold border-2 border-white dark:border-slate-900 hover:scale-110 active:scale-95"
             title="সার্ভারে সেভ করুন"
@@ -420,8 +593,11 @@ export default function App() {
               {isAdminLoggedIn ? (
                 <button 
                   onClick={() => {
-                    handleSaveToSupabase().then(success => {
-                      if (success) setIsAdminLoggedIn(false);
+                    handleSaveToServer().then(success => {
+                      if (success) {
+                        setIsAdminLoggedIn(false);
+                        setAdminToken(null);
+                      }
                     });
                   }}
                   className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-medium flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20"
@@ -445,7 +621,7 @@ export default function App() {
                 {darkMode ? <Sun size={20} /> : <Moon size={20} />}
               </button>
               <a 
-                href="https://github.com/rifathasan1970r/apps-holantower/raw/refs/heads/main/HolanTower%20V5.0.apk"
+                href={APK_DOWNLOAD_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-500 hover:to-blue-500 text-white font-medium transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5 flex items-center gap-2"
@@ -488,8 +664,11 @@ export default function App() {
                   <button 
                     onClick={() => {
                       setIsMenuOpen(false);
-                      handleSaveToSupabase().then(success => {
-                        if (success) setIsAdminLoggedIn(false);
+                      handleSaveToServer().then(success => {
+                        if (success) {
+                          setIsAdminLoggedIn(false);
+                          setAdminToken(null);
+                        }
                       });
                     }}
                     className="font-medium py-3 px-4 rounded-xl bg-emerald-600 text-white flex items-center justify-center gap-2 shadow-lg"
@@ -509,7 +688,7 @@ export default function App() {
                     এডমিন প্যানেল
                   </button>
                 )}
-                <a href="https://github.com/rifathasan1970r/apps-holantower/raw/refs/heads/main/HolanTower%20V5.0.apk" target="_blank" rel="noopener noreferrer" onClick={() => setIsMenuOpen(false)} className="text-center px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-white font-medium shadow-lg flex items-center justify-center gap-2">
+                <a href={APK_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" onClick={() => setIsMenuOpen(false)} className="text-center px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-white font-medium shadow-lg flex items-center justify-center gap-2">
                   <Download size={20} />
                   ডাউনলোড করুন
                 </a>
@@ -550,7 +729,7 @@ export default function App() {
               
               <div className="flex flex-col sm:flex-row gap-5 justify-center lg:justify-start">
                 <motion.a 
-                  href="https://github.com/rifathasan1970r/apps-holantower/raw/refs/heads/main/HolanTower%20V5.0.apk" 
+                  href={APK_DOWNLOAD_URL} 
                   target="_blank" 
                   rel="noopener noreferrer" 
                   animate={{ scale: [1, 1.02, 1] }}
@@ -627,11 +806,11 @@ export default function App() {
               >
                 <div className="flex items-center gap-3">
                   <div className="p-2 bg-emerald-100 text-emerald-600 rounded-lg">
-                    <Shield size={20} />
+                    <Zap size={20} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-slate-500 uppercase">নিরাপত্তা</p>
-                    <p className={`font-bold ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>সিসিটিভি অ্যাক্টিভ</p>
+                    <p className="text-xs font-bold text-slate-500 uppercase">ডেসকো ব্যালেন্স</p>
+                    <p className={`font-bold ${darkMode ? 'text-slate-200' : 'text-slate-800'}`}>লাইভ ডেসকো ব্যালেন্স এখানেই</p>
                   </div>
                 </div>
               </motion.div>
@@ -911,11 +1090,10 @@ export default function App() {
               <div className={`relative p-10 rounded-[2.5rem] border ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-100 shadow-2xl'}`}>
                 <div className="flex items-center gap-4 mb-8">
                   <div className="w-16 h-16 rounded-2xl overflow-hidden shadow-lg border border-slate-100 dark:border-slate-800">
-                    <img 
+                    <SafeImage 
                       src={content.logoUrl} 
                       alt="Logo" 
                       className="w-full h-full object-contain p-2 bg-white"
-                      referrerPolicy="no-referrer"
                     />
                   </div>
                   <div>
@@ -959,7 +1137,7 @@ export default function App() {
 
                 <div className="mt-10">
                   <motion.a 
-                    href="https://github.com/rifathasan1970r/apps-holantower/raw/refs/heads/main/HolanTower%20V5.0.apk" 
+                    href={APK_DOWNLOAD_URL} 
                     target="_blank" 
                     rel="noopener noreferrer" 
                     animate={{ scale: [1, 1.02, 1] }}
@@ -1045,7 +1223,7 @@ export default function App() {
           </p>
           
           <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
-            <a href="https://github.com/rifathasan1970r/apps-holantower/raw/refs/heads/main/HolanTower%20V5.0.apk" target="_blank" rel="noopener noreferrer" className="relative group bg-white text-emerald-700 px-10 py-5 rounded-2xl font-bold text-xl hover:bg-emerald-50 transition-all shadow-2xl hover:shadow-white/20 hover:-translate-y-1 flex items-center justify-center gap-3 w-full sm:w-auto overflow-hidden">
+            <a href={APK_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="relative group bg-white text-emerald-700 px-10 py-5 rounded-2xl font-bold text-xl hover:bg-emerald-50 transition-all shadow-2xl hover:shadow-white/20 hover:-translate-y-1 flex items-center justify-center gap-3 w-full sm:w-auto overflow-hidden">
               <span className="absolute w-full h-full bg-emerald-100/50 scale-0 group-hover:scale-150 transition-transform duration-500 rounded-full"></span>
               <AnimatedDownloadIcon size={24} className="relative z-10" />
               <span className="relative z-10">ডাউনলোড করুন</span>
@@ -1157,21 +1335,37 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Floating Save Button for Admin */}
+      {/* Floating Admin Action Buttons */}
       <AnimatePresence>
         {isAdminLoggedIn && (
-          <motion.button
-            initial={{ scale: 0, opacity: 0, y: 100 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0, opacity: 0, y: 100 }}
-            onClick={() => handleSaveToSupabase()}
-            className="fixed bottom-24 right-8 z-[60] bg-emerald-600 text-white p-4 rounded-full shadow-[0_0_20px_rgba(16,185,129,0.4)] hover:bg-emerald-700 transition-all flex items-center gap-2 group overflow-hidden"
-          >
-            <Save size={24} />
-            <span className="max-w-0 group-hover:max-w-[200px] transition-all duration-500 overflow-hidden whitespace-nowrap font-bold">
-              পরিবর্তনগুলো সেভ করুন
-            </span>
-          </motion.button>
+          <>
+            <motion.button
+              initial={{ scale: 0, opacity: 0, y: 100 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0, opacity: 0, y: 100 }}
+              disabled={isMigratingImages}
+              onClick={handleMigrateToImageKit}
+              className="fixed bottom-40 right-8 z-[60] bg-blue-600 text-white p-4 rounded-full shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:bg-blue-700 transition-all flex items-center gap-2 group overflow-hidden disabled:opacity-60"
+            >
+              <CloudUpload size={24} />
+              <span className="max-w-0 group-hover:max-w-[240px] transition-all duration-500 overflow-hidden whitespace-nowrap font-bold">
+                {isMigratingImages ? 'আপলোড হচ্ছে...' : 'ছবিগুলো ImageKit-এ পাঠান'}
+              </span>
+            </motion.button>
+
+            <motion.button
+              initial={{ scale: 0, opacity: 0, y: 100 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0, opacity: 0, y: 100 }}
+              onClick={() => handleSaveToServer()}
+              className="fixed bottom-24 right-8 z-[60] bg-emerald-600 text-white p-4 rounded-full shadow-[0_0_20px_rgba(16,185,129,0.4)] hover:bg-emerald-700 transition-all flex items-center gap-2 group overflow-hidden"
+            >
+              <Save size={24} />
+              <span className="max-w-0 group-hover:max-w-[200px] transition-all duration-500 overflow-hidden whitespace-nowrap font-bold">
+                পরিবর্তনগুলো সেভ করুন
+              </span>
+            </motion.button>
+          </>
         )}
       </AnimatePresence>
 
@@ -1179,7 +1373,7 @@ export default function App() {
       <AnimatePresence>
         {showBtn && (
           <motion.a
-            href="https://github.com/rifathasan1970r/apps-holantower/raw/refs/heads/main/HolanTower%20V5.0.apk"
+            href={APK_DOWNLOAD_URL}
             target="_blank"
             rel="noopener noreferrer"
             initial={{ y: 100, opacity: 0, scale: 0.5 }}
@@ -1204,6 +1398,27 @@ export default function App() {
           >
             <AnimatedDownloadIcon size={24} />
           </motion.a>
+        )}
+      </AnimatePresence>
+
+      {/* Toast Feedback */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className={`fixed bottom-8 left-6 z-[110] max-w-sm px-5 py-3.5 rounded-2xl shadow-2xl border font-medium text-sm flex items-center gap-3 ${
+              toast.type === 'error'
+                ? 'bg-red-600 text-white border-red-500'
+                : 'bg-emerald-600 text-white border-emerald-500'
+            }`}
+          >
+            <span>{toast.message}</span>
+            <button onClick={() => setToast(null)} className="opacity-80 hover:opacity-100">
+              <X size={16} />
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
 
@@ -1235,8 +1450,14 @@ export default function App() {
                 <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto mb-4">
                   <Lock size={32} />
                 </div>
-                <h3 className="text-2xl font-bold">এডমিন লগইন</h3>
-                <p className={`mt-2 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>প্যানেল অ্যাক্সেস করতে লগইন করুন</p>
+                <h3 className="text-2xl font-bold">
+                  {needsAdminSetup ? 'এডমিন পাসওয়ার্ড সেটআপ' : 'এডমিন লগইন'}
+                </h3>
+                <p className={`mt-2 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {needsAdminSetup
+                    ? 'প্রথমবার ব্যবহারের জন্য এডমিন ইউজারনেম ও পাসওয়ার্ড সেট করুন'
+                    : 'প্যানেল অ্যাক্সেস করতে লগইন করুন'}
+                </p>
               </div>
 
               <form onSubmit={handleAdminLogin} className="space-y-5">
@@ -1269,9 +1490,14 @@ export default function App() {
 
                 <button 
                   type="submit"
-                  className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-white font-bold text-lg shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 transition-all hover:-translate-y-0.5 active:translate-y-0"
+                  disabled={isAuthSubmitting}
+                  className="w-full py-4 rounded-xl bg-gradient-to-r from-emerald-600 to-blue-600 text-white font-bold text-lg shadow-lg shadow-emerald-500/20 hover:shadow-emerald-500/30 transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60"
                 >
-                  লগইন করুন
+                  {isAuthSubmitting
+                    ? 'অপেক্ষা করুন...'
+                    : needsAdminSetup
+                      ? 'সেটআপ সম্পন্ন করুন'
+                      : 'লগইন করুন'}
                 </button>
               </form>
             </motion.div>
