@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import { createApiApp, ensureDatabaseInitialized } from './server/app.ts';
 import { getStoredContent } from './server/db.ts';
-import { getImageKitConfig, hasLegacyHostedImages, migrateAllContentImages } from './server/imagekit.ts';
+import {
+  getImageKitConfig,
+  hasLegacyHostedImages,
+  migrateAllContentImages,
+  ensureHeroBgUploadedToImageKit,
+} from './server/imagekit.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,6 +19,10 @@ const PORT = 3000;
 async function runStartupImageMigration(): Promise<void> {
   if (!getImageKitConfig().configured) return;
   try {
+    const heroBgResult = await ensureHeroBgUploadedToImageKit();
+    if (heroBgResult.uploaded) {
+      console.log(`Hero background uploaded to ImageKit: ${heroBgResult.url}`);
+    }
     const current = await getStoredContent();
     if (hasLegacyHostedImages(current)) {
       const result = await migrateAllContentImages();

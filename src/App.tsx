@@ -94,7 +94,7 @@ function resolveDisplayImageUrl(rawUrl: string): string {
 
 function inferImageCategory(path: string): string {
   if (path === 'logoUrl') return 'logo';
-  if (path === 'heroImageUrl') return 'hero';
+  if (path === 'heroImageUrl' || path === 'heroBgImageUrl') return 'hero';
   if (path.startsWith('interfaceImages')) return 'screenshots';
   if (path.startsWith('installSteps')) return 'install-guide';
   return 'general';
@@ -572,15 +572,15 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen font-sans transition-colors duration-300 ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+    <div className={`min-h-screen font-sans transition-colors duration-300 md:overflow-x-clip ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
       
       {/* Navigation */}
       <nav className={`fixed w-full z-50 transition-all duration-300 ${darkMode ? 'bg-slate-900/80 border-b border-slate-800' : 'bg-white/80 border-b border-slate-200'} backdrop-blur-xl`}>
-        <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6">
-          <div className="flex justify-between items-center h-14">
-            <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 lg:px-8">
+          <div className="flex justify-between items-center h-14 md:h-16">
+            <div className="flex items-center gap-3 shrink-0">
               <EditableImage path="logoUrl" src={content.logoUrl} alt="Logo" className="w-12 h-12 object-contain" />
-              <div>
+              <div className="whitespace-nowrap">
                 <EditableText path="buildingName" value={content.buildingName} className="font-bold text-lg tracking-tight block leading-none" />
                 <div className={`flex items-center gap-1 text-xs font-medium ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
                   <MapPin size={12} />
@@ -590,11 +590,11 @@ export default function App() {
             </div>
 
             {/* Desktop Menu */}
-            <div className="hidden md:flex items-center space-x-8">
-              <a href="#features" className="hover:text-emerald-500 transition-colors font-medium">সুবিধাসমূহ</a>
-              <a href="#screenshots" className="hover:text-emerald-500 transition-colors font-medium">স্ক্রিনশট</a>
-              <a href="#install" className="hover:text-emerald-500 transition-colors font-medium">ইন্সটল গাইড</a>
-              <a href="#faq" className="hover:text-emerald-500 transition-colors font-medium">FAQ</a>
+            <div className="hidden lg:flex items-center lg:space-x-5 xl:space-x-8 shrink-0">
+              <a href="#features" className="hover:text-emerald-500 transition-colors font-medium whitespace-nowrap">সুবিধাসমূহ</a>
+              <a href="#screenshots" className="hover:text-emerald-500 transition-colors font-medium whitespace-nowrap">স্ক্রিনশট</a>
+              <a href="#install" className="hover:text-emerald-500 transition-colors font-medium whitespace-nowrap">ইন্সটল গাইড</a>
+              <a href="#faq" className="hover:text-emerald-500 transition-colors font-medium whitespace-nowrap">FAQ</a>
               {isAdminLoggedIn ? (
                 <button 
                   onClick={() => {
@@ -605,7 +605,7 @@ export default function App() {
                       }
                     });
                   }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-medium flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20"
+                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-medium flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20 whitespace-nowrap"
                 >
                   <Save size={16} />
                   সেভ করুন
@@ -613,7 +613,7 @@ export default function App() {
               ) : (
                 <button 
                   onClick={() => setIsAdminModalOpen(true)}
-                  className="hover:text-emerald-500 transition-colors font-medium flex items-center gap-1"
+                  className="hover:text-emerald-500 transition-colors font-medium flex items-center gap-1 whitespace-nowrap"
                 >
                   <Lock size={16} />
                   এডমিন প্যানেল
@@ -621,7 +621,7 @@ export default function App() {
               )}
               <button 
                 onClick={toggleTheme} 
-                className={`p-2.5 rounded-full transition-all ${darkMode ? 'bg-slate-800 hover:bg-slate-700 text-yellow-400' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}
+                className={`p-2.5 rounded-full transition-all shrink-0 ${darkMode ? 'bg-slate-800 hover:bg-slate-700 text-yellow-400' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}`}
               >
                 {darkMode ? <Sun size={20} /> : <Moon size={20} />}
               </button>
@@ -629,15 +629,15 @@ export default function App() {
                 href={APK_DOWNLOAD_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-500 hover:to-blue-500 text-white font-medium transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5 flex items-center gap-2"
+                className="px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-500 hover:to-blue-500 text-white font-medium transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0"
               >
                 <Download size={18} />
                 ডাউনলোড
               </a>
             </div>
 
-            {/* Mobile Menu Button */}
-            <div className="md:hidden flex items-center gap-4">
+            {/* Mobile & Tablet Menu Button */}
+            <div className="lg:hidden flex items-center gap-4">
               <button 
                 onClick={toggleTheme} 
                 className={`p-2 rounded-full transition-colors ${darkMode ? 'bg-slate-800 text-yellow-400' : 'bg-slate-100 text-slate-600'}`}
@@ -658,9 +658,9 @@ export default function App() {
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
-              className={`md:hidden border-t ${darkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'}`}
+              className={`lg:hidden border-t ${darkMode ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'}`}
             >
-              <div className="px-4 py-6 space-y-4 flex flex-col">
+              <div className="px-4 md:px-8 py-6 space-y-4 flex flex-col">
                 <a href="#features" onClick={() => setIsMenuOpen(false)} className="font-medium py-2 border-b border-slate-100 dark:border-slate-800">সুবিধাসমূহ</a>
                 <a href="#screenshots" onClick={() => setIsMenuOpen(false)} className="font-medium py-2 border-b border-slate-100 dark:border-slate-800">স্ক্রিনশট</a>
                 <a href="#install" onClick={() => setIsMenuOpen(false)} className="font-medium py-2 border-b border-slate-100 dark:border-slate-800">ইন্সটল গাইড</a>
@@ -704,7 +704,7 @@ export default function App() {
       </nav>
 
       {/* Hero Section */}
-      <section className="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden">
+      <section className="relative pt-32 pb-20 md:pt-32 md:pb-24 lg:pt-36 lg:pb-28 xl:pt-44 xl:pb-32 overflow-hidden">
         {/* Background Elements */}
         <div className={`absolute inset-0 -z-10 ${darkMode ? 'bg-slate-950' : 'bg-slate-50'}`}>
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1200px] h-[600px] bg-emerald-500/10 rounded-full blur-[120px] opacity-60"></div>
@@ -714,23 +714,73 @@ export default function App() {
         </div>
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-          <div className="grid lg:grid-cols-2 gap-16 items-center">
+          <div className="grid lg:grid-cols-2 gap-16 md:gap-14 lg:gap-10 xl:gap-16 items-center">
             <motion.div 
               initial={{ opacity: 0, x: -50 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.8, ease: "easeOut" }}
-              className="text-center lg:text-left"
+              className="text-center lg:text-left md:max-w-2xl md:mx-auto lg:max-w-none lg:mx-0"
             >
-              <h1 className="text-4xl lg:text-6xl font-bold leading-tight mb-6 tracking-tight">
-                <EditableText path="heroTitle1" value={content.heroTitle1} /> <br/>
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-blue-600">
-                  <EditableText path="heroTitle2" value={content.heroTitle2} />
-                </span>
-              </h1>
-              
-              <p className={`text-lg lg:text-xl mb-10 leading-relaxed ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                <EditableText path="heroSubtitle" value={content.heroSubtitle} />
-              </p>
+              <div className="relative pb-10">
+                {content.heroBgImageUrl && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute -top-[4.5rem] sm:-top-20 md:-top-24 lg:-top-28 bottom-0 -inset-x-4 sm:-inset-x-6 lg:-left-16 lg:-right-12 overflow-hidden z-0 [mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_52%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_52%,transparent_100%)]"
+                  >
+                    <SafeImage
+                      src={content.heroBgImageUrl}
+                      alt=""
+                      className={`w-full h-full object-cover object-[center_14%] lg:object-[center_16%] transition-all duration-300 ${
+                        darkMode
+                          ? 'opacity-[0.34] saturate-[0.9] brightness-[0.82]'
+                          : 'opacity-[0.36] saturate-[0.95] contrast-[0.96]'
+                      }`}
+                    />
+                    <div
+                      className={`absolute inset-0 ${
+                        darkMode
+                          ? 'bg-[radial-gradient(ellipse_82%_70%_at_50%_46%,rgba(2,6,23,0.78)_0%,rgba(2,6,23,0.34)_60%,rgba(2,6,23,0)_100%)]'
+                          : 'bg-[radial-gradient(ellipse_82%_70%_at_50%_46%,rgba(255,255,255,0.84)_0%,rgba(248,250,252,0.38)_60%,rgba(248,250,252,0)_100%)]'
+                      }`}
+                    />
+                    <div
+                      className={`hidden sm:block absolute inset-y-0 left-0 w-20 bg-gradient-to-r ${
+                        darkMode ? 'from-slate-950 to-transparent' : 'from-slate-50 to-transparent'
+                      }`}
+                    />
+                    <div
+                      className={`hidden lg:block absolute inset-y-0 right-0 w-28 bg-gradient-to-l ${
+                        darkMode ? 'from-slate-950 to-transparent' : 'from-slate-50 to-transparent'
+                      }`}
+                    />
+                  </div>
+                )}
+
+                <div className="relative z-10">
+                  <h1 className={`text-4xl lg:text-6xl font-extrabold leading-tight mb-6 tracking-tight ${
+                    darkMode
+                      ? 'text-white drop-shadow-[0_2px_14px_rgba(2,6,23,0.95)]'
+                      : 'text-slate-950 drop-shadow-[0_2px_10px_rgba(255,255,255,0.98)]'
+                  }`}>
+                    <EditableText path="heroTitle1" value={content.heroTitle1} /> <br/>
+                    <span className={`text-transparent bg-clip-text bg-gradient-to-r ${
+                      darkMode
+                        ? 'from-emerald-300 via-teal-300 to-blue-400'
+                        : 'from-emerald-600 via-teal-600 to-blue-700'
+                    }`}>
+                      <EditableText path="heroTitle2" value={content.heroTitle2} />
+                    </span>
+                  </h1>
+                  
+                  <p className={`text-lg lg:text-xl font-semibold leading-relaxed ${
+                    darkMode
+                      ? 'text-slate-100 drop-shadow-[0_2px_10px_rgba(2,6,23,0.95)]'
+                      : 'text-slate-900 drop-shadow-[0_1px_10px_rgba(255,255,255,0.98)]'
+                  }`}>
+                    <EditableText path="heroSubtitle" value={content.heroSubtitle} />
+                  </p>
+                </div>
+              </div>
               
               <div className="flex flex-col sm:flex-row gap-5 justify-center lg:justify-start">
                 <motion.a 
@@ -739,13 +789,13 @@ export default function App() {
                   rel="noopener noreferrer" 
                   animate={{ scale: [1, 1.02, 1] }}
                   transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                  className="group relative flex items-center justify-center gap-3 bg-red-600 text-white px-8 py-4 rounded-2xl hover:bg-red-700 transition-all shadow-xl shadow-red-500/20 hover:shadow-2xl hover:-translate-y-1 overflow-hidden"
+                  className="group relative flex items-center justify-center gap-3 bg-red-600 text-white px-8 py-4 rounded-2xl hover:bg-red-700 transition-all shadow-xl shadow-red-500/20 hover:shadow-2xl hover:-translate-y-1 overflow-hidden md:whitespace-nowrap"
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-emerald-500/20 to-blue-500/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                   <AnimatedDownloadIcon size={24} />
                   <span className="font-bold text-lg">এখনই ডাউনলোড করুন</span>
                 </motion.a>
-                <a href="https://holantower.vercel.app/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-3 px-8 py-4 rounded-2xl font-semibold transition-all bg-blue-600 text-white hover:bg-blue-700 shadow-xl shadow-blue-500/20 hover:shadow-2xl hover:-translate-y-1">
+                <a href="https://holantower.vercel.app/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-3 px-8 py-4 rounded-2xl font-semibold transition-all bg-blue-600 text-white hover:bg-blue-700 shadow-xl shadow-blue-500/20 hover:shadow-2xl hover:-translate-y-1 md:whitespace-nowrap">
                   <Globe size={20} />
                   <span>ওয়েব ভার্সন</span>
                 </a>
@@ -756,10 +806,10 @@ export default function App() {
               initial={{ opacity: 0, y: 50 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 0.2, ease: "easeOut" }}
-              className="relative mx-auto lg:mr-0"
+              className="relative mx-auto lg:mx-auto xl:mr-10"
             >
               {/* Phone Mockup */}
-              <div className="relative w-[300px] h-[600px] bg-slate-950 rounded-2xl border-[6px] border-slate-800 shadow-2xl overflow-hidden mx-auto z-10">
+              <div className="relative w-[300px] h-[600px] md:w-[310px] md:h-[620px] xl:w-[320px] xl:h-[640px] bg-slate-950 rounded-2xl border-[6px] border-slate-800 shadow-2xl overflow-hidden mx-auto z-10">
                 {/* Punch-hole Camera on Right */}
                 <div className="absolute top-4 right-6 w-3 h-3 bg-slate-900 border border-slate-700 rounded-full z-20"></div>
                 <div className="w-full h-full bg-slate-800 relative group">
@@ -793,7 +843,7 @@ export default function App() {
               <motion.div 
                 animate={{ y: [0, -15, 0] }}
                 transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
-                className={`absolute top-32 -left-8 md:-left-16 p-5 rounded-2xl shadow-xl ${darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white/80 border-white'} backdrop-blur-md border z-20 max-w-[200px]`}
+                className={`absolute top-32 -left-8 md:-left-20 lg:-left-12 xl:-left-16 p-5 rounded-2xl shadow-xl ${darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white/80 border-white'} backdrop-blur-md border z-20 max-w-[200px]`}
               >
                 <div className="flex items-center gap-3 mb-2">
                   <div className="p-2 bg-blue-100 text-blue-600 rounded-lg">
@@ -807,7 +857,7 @@ export default function App() {
               <motion.div 
                 animate={{ y: [0, 20, 0] }}
                 transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-                className={`absolute bottom-40 -right-8 md:-right-12 p-5 rounded-2xl shadow-xl ${darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white/80 border-white'} backdrop-blur-md border z-20`}
+                className={`absolute bottom-40 -right-8 md:-right-20 lg:-right-6 xl:-right-12 md:max-w-[240px] lg:max-w-[220px] xl:max-w-[250px] p-5 rounded-2xl shadow-xl ${darkMode ? 'bg-slate-800/80 border-slate-700' : 'bg-white/80 border-white'} backdrop-blur-md border z-20`}
               >
                 <div className="flex items-center gap-3">
                   <div className="p-2 bg-emerald-100 text-emerald-600 rounded-lg">
@@ -825,9 +875,9 @@ export default function App() {
       </section>
 
       {/* Features Section */}
-      <section id="features" className={`py-24 ${darkMode ? 'bg-slate-900/50' : 'bg-white'}`}>
+      <section id="features" className={`py-24 md:py-20 lg:py-24 ${darkMode ? 'bg-slate-900/50' : 'bg-white'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-20">
+          <div className="text-center max-w-3xl mx-auto mb-20 md:mb-16 lg:mb-20">
             <span className="bg-red-600 text-white px-6 py-2 rounded-xl font-bold tracking-wider uppercase text-sm inline-block shadow-lg shadow-red-500/20">ফিচারসমূহ</span>
             <h2 className="text-3xl md:text-4xl font-bold mt-3 mb-6">বিল্ডিং ম্যানেজমেন্ট এখন আরও সহজ</h2>
             <p className={`text-lg ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -835,7 +885,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {content.features.map((feature, idx) => (
               <motion.div 
                 key={idx}
@@ -844,7 +894,7 @@ export default function App() {
                 viewport={{ once: true }}
                 transition={{ delay: idx * 0.1 }}
                 whileHover={{ y: -8 }}
-                className={`p-8 rounded-3xl border transition-all duration-300 relative ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:bg-slate-800 hover:border-emerald-500/50' : 'bg-slate-50 border-slate-100 hover:bg-white hover:border-emerald-200 hover:shadow-xl'} group`}
+                className={`p-8 md:p-7 xl:p-8 h-full flex flex-col rounded-3xl border transition-all duration-300 relative ${darkMode ? 'bg-slate-800/40 border-slate-700 hover:bg-slate-800 hover:border-emerald-500/50' : 'bg-slate-50 border-slate-100 hover:bg-white hover:border-emerald-200 hover:shadow-xl'} group`}
               >
                 {isAdminLoggedIn && (
                   <button 
@@ -900,11 +950,11 @@ export default function App() {
           <div className="relative group">
             <div 
               ref={scrollRef}
-              className="flex overflow-x-auto pt-10 pb-12 hide-scrollbar gap-8 snap-x snap-mandatory px-4 md:justify-center scroll-smooth"
+              className="flex overflow-x-auto pt-10 pb-12 hide-scrollbar gap-8 md:gap-6 xl:gap-8 snap-x snap-mandatory px-4 md:px-14 lg:px-12 xl:px-4 md:justify-start xl:justify-center scroll-smooth"
             >
                {content.interfaceImages.map((img, idx) => (
                  <div key={idx} className="snap-center shrink-0">
-                   <div className="w-[280px] h-[580px] bg-slate-950 rounded-2xl border-[6px] border-slate-800 shadow-2xl overflow-hidden relative group/item transition-transform hover:-translate-y-4 duration-500">
+                   <div className="w-[280px] h-[580px] md:w-[260px] md:h-[540px] xl:w-[280px] xl:h-[580px] bg-slate-950 rounded-2xl border-[6px] border-slate-800 shadow-2xl overflow-hidden relative group/item transition-transform hover:-translate-y-4 duration-500">
                      {/* Punch-hole Camera on Right */}
                      <div className="absolute top-4 right-6 w-2.5 h-2.5 bg-slate-900 border border-slate-700 rounded-full z-20"></div>
                       {isAdminLoggedIn && (
@@ -934,7 +984,7 @@ export default function App() {
                      onClick={() => {
                        updateContent('interfaceImages', [...content.interfaceImages, "https://picsum.photos/seed/newui/560/1120"], true);
                      }}
-                     className={`w-[280px] h-[580px] rounded-2xl border-4 border-dashed flex flex-col items-center justify-center gap-4 transition-all ${darkMode ? 'border-slate-800 hover:border-emerald-500 text-slate-700 hover:text-emerald-500' : 'border-slate-200 hover:border-emerald-500 text-slate-300 hover:text-emerald-500'}`}
+                     className={`w-[280px] h-[580px] md:w-[260px] md:h-[540px] xl:w-[280px] xl:h-[580px] rounded-2xl border-4 border-dashed flex flex-col items-center justify-center gap-4 transition-all ${darkMode ? 'border-slate-800 hover:border-emerald-500 text-slate-700 hover:text-emerald-500' : 'border-slate-200 hover:border-emerald-500 text-slate-300 hover:text-emerald-500'}`}
                    >
                      <Plus size={48} />
                      <span className="font-bold text-xl">স্ক্রিনশট যোগ করুন</span>
@@ -946,13 +996,13 @@ export default function App() {
             {/* Navigation Arrows */}
             <button 
               onClick={() => scroll('left')}
-              className={`absolute left-4 lg:-left-16 top-1/2 -translate-y-1/2 z-20 p-4 rounded-full border shadow-2xl backdrop-blur-md transition-all ${darkMode ? 'bg-slate-800/80 border-slate-700 text-white hover:bg-emerald-600 hover:border-emerald-500' : 'bg-white/80 border-slate-100 text-slate-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-500'} hidden md:flex active:scale-95`}
+              className={`absolute left-4 md:left-2 lg:left-2 2xl:-left-14 top-1/2 -translate-y-1/2 z-20 p-4 rounded-full border shadow-2xl backdrop-blur-md transition-all ${darkMode ? 'bg-slate-800/80 border-slate-700 text-white hover:bg-emerald-600 hover:border-emerald-500' : 'bg-white/80 border-slate-100 text-slate-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-500'} hidden md:flex active:scale-95`}
             >
               <ChevronLeft size={28} />
             </button>
             <button 
               onClick={() => scroll('right')}
-              className={`absolute right-4 lg:-right-16 top-1/2 -translate-y-1/2 z-20 p-4 rounded-full border shadow-2xl backdrop-blur-md transition-all ${darkMode ? 'bg-slate-800/80 border-slate-700 text-white hover:bg-emerald-600 hover:border-emerald-500' : 'bg-white/80 border-slate-100 text-slate-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-500'} hidden md:flex active:scale-95`}
+              className={`absolute right-4 md:right-2 lg:right-2 2xl:-right-14 top-1/2 -translate-y-1/2 z-20 p-4 rounded-full border shadow-2xl backdrop-blur-md transition-all ${darkMode ? 'bg-slate-800/80 border-slate-700 text-white hover:bg-emerald-600 hover:border-emerald-500' : 'bg-white/80 border-slate-100 text-slate-900 hover:bg-emerald-600 hover:text-white hover:border-emerald-500'} hidden md:flex active:scale-95`}
             >
               <ChevronRight size={28} />
             </button>
@@ -988,7 +1038,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-x-6 md:gap-y-10 lg:gap-x-8 lg:gap-y-12">
             {content.installSteps.map((item, idx) => (
               <motion.div 
                 key={idx}
@@ -998,7 +1048,7 @@ export default function App() {
                 transition={{ delay: idx * 0.2 }}
                 className="relative group"
               >
-                <div className={`p-8 rounded-3xl h-full border transition-all relative ${darkMode ? 'bg-slate-800 border-slate-700 hover:border-emerald-500/50' : 'bg-slate-50 border-slate-100 hover:shadow-xl hover:bg-white'}`}>
+                <div className={`p-8 md:p-7 lg:p-8 rounded-3xl h-full flex flex-col border transition-all relative ${darkMode ? 'bg-slate-800 border-slate-700 hover:border-emerald-500/50' : 'bg-slate-50 border-slate-100 hover:shadow-xl hover:bg-white'}`}>
                   {isAdminLoggedIn && (
                     <button 
                       onClick={() => {
@@ -1014,14 +1064,14 @@ export default function App() {
                   <div className="absolute -top-6 left-8 w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-blue-600 text-white flex items-center justify-center font-bold text-xl shadow-lg shadow-emerald-500/30 group-hover:scale-110 transition-transform">
                     <EditableText path={`installSteps.${idx}.step`} value={item.step} />
                   </div>
-                  <div className="mt-6">
+                  <div className="mt-6 flex flex-col flex-1">
                     <h3 className="text-xl font-bold mb-4 h-14 flex items-center">
                       <EditableText path={`installSteps.${idx}.title`} value={item.title} />
                     </h3>
-                    <p className={`text-sm mb-6 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    <p className={`text-sm mb-6 flex-1 ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                       <EditableText path={`installSteps.${idx}.desc`} value={item.desc} />
                     </p>
-                    <div className={`w-full h-32 rounded-xl overflow-hidden border-2 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-200 border-slate-300'}`}>
+                    <div className={`w-full h-32 md:h-40 lg:h-44 rounded-xl overflow-hidden border-2 ${darkMode ? 'bg-slate-900 border-slate-700' : 'bg-slate-200 border-slate-300'}`}>
                        <EditableImage 
                          path={`installSteps.${idx}.imageUrl`} 
                          src={item.imageUrl || `https://picsum.photos/seed/step${idx}/400/300`} 
@@ -1049,9 +1099,9 @@ export default function App() {
       </section>
 
       {/* App Details & Why Choose Us */}
-      <section className="py-24">
+      <section className="py-24 md:py-20 lg:py-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-2 gap-16 items-start">
+          <div className="grid lg:grid-cols-2 gap-16 md:gap-12 xl:gap-16 items-start lg:items-center md:max-w-2xl md:mx-auto lg:max-w-none lg:mx-0">
             {/* Why Choose Us */}
             <div>
               <span className="text-blue-500 font-bold tracking-wider uppercase text-sm">
@@ -1160,8 +1210,8 @@ export default function App() {
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className={`py-24 ${darkMode ? 'bg-slate-900/50' : 'bg-slate-50'}`}>
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="faq" className={`py-24 md:py-20 lg:py-24 ${darkMode ? 'bg-slate-900/50' : 'bg-slate-50'}`}>
+        <div className="max-w-3xl lg:max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">সচরাচর জিজ্ঞাসিত প্রশ্ন</h2>
             <p className={`text-lg ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -1221,19 +1271,19 @@ export default function App() {
         <div className="absolute top-0 left-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2"></div>
         <div className="absolute bottom-0 right-0 w-96 h-96 bg-white/10 rounded-full blur-3xl translate-x-1/2 translate-y-1/2"></div>
 
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center text-white">
-          <h2 className="text-4xl md:text-5xl font-bold mb-8 leading-tight">আজই যুক্ত হোন আমাদের ডিজিটাল কমিউনিটিতে</h2>
+        <div className="max-w-4xl md:max-w-3xl lg:max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center text-white">
+          <h2 className="text-4xl md:text-4xl lg:text-5xl font-bold mb-8 leading-tight">আজই যুক্ত হোন আমাদের ডিজিটাল কমিউনিটিতে</h2>
           <p className="text-xl text-emerald-100 mb-12 max-w-2xl mx-auto">
             আপনার জীবনযাত্রাকে আরও সহজ, নিরাপদ এবং আধুনিক করতে হলান টাওয়ার অ্যাপটি আজই ডাউনলোড করুন।
           </p>
           
           <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
-            <a href={APK_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="relative group bg-white text-emerald-700 px-10 py-5 rounded-2xl font-bold text-xl hover:bg-emerald-50 transition-all shadow-2xl hover:shadow-white/20 hover:-translate-y-1 flex items-center justify-center gap-3 w-full sm:w-auto overflow-hidden">
+            <a href={APK_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="relative group bg-white text-emerald-700 px-10 py-5 rounded-2xl font-bold text-xl hover:bg-emerald-50 transition-all shadow-2xl hover:shadow-white/20 hover:-translate-y-1 flex items-center justify-center gap-3 w-full sm:w-auto overflow-hidden md:whitespace-nowrap">
               <span className="absolute w-full h-full bg-emerald-100/50 scale-0 group-hover:scale-150 transition-transform duration-500 rounded-full"></span>
               <AnimatedDownloadIcon size={24} className="relative z-10" />
               <span className="relative z-10">ডাউনলোড করুন</span>
             </a>
-            <button className="bg-transparent border-2 border-white/30 text-white px-10 py-5 rounded-2xl font-bold text-xl hover:bg-white/10 transition-all flex items-center justify-center gap-3 w-full sm:w-auto backdrop-blur-sm">
+            <button className="bg-transparent border-2 border-white/30 text-white px-10 py-5 rounded-2xl font-bold text-xl hover:bg-white/10 transition-all flex items-center justify-center gap-3 w-full sm:w-auto backdrop-blur-sm md:whitespace-nowrap">
               <HelpCircle size={24} />
               <span>সাপোর্ট</span>
             </button>
@@ -1249,15 +1299,15 @@ export default function App() {
       {/* Footer */}
       <footer className={`pt-20 pb-10 ${darkMode ? 'bg-slate-950 text-slate-400' : 'bg-slate-900 text-slate-400'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-4 gap-12 mb-16">
-            <div className="col-span-1 md:col-span-2">
+          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-12 md:gap-10 xl:gap-12 mb-16">
+            <div className="col-span-1 md:col-span-2 lg:col-span-2">
               <div className="flex items-center gap-3 mb-6 text-white">
                 <EditableImage path="logoUrl" src={content.logoUrl} alt="Logo" className="w-12 h-12 object-contain" />
                 <span className="font-bold text-2xl tracking-tight">
                   <EditableText path="buildingName" value={content.buildingName} />
                 </span>
               </div>
-              <p className="mb-8 max-w-sm leading-relaxed">
+              <p className="mb-8 max-w-sm md:max-w-md leading-relaxed">
                 <EditableText path="footerDesc" value={content.footerDesc} />
               </p>
               <div className="flex gap-4">
@@ -1292,24 +1342,24 @@ export default function App() {
               </ul>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h4 className="text-white font-bold text-lg mb-6">যোগাযোগ</h4>
               <ul className="space-y-4">
-                <li className="flex items-center gap-3">
-                  <Mail size={18} className="text-emerald-500" />
-                  <span>
+                <li className="flex items-center gap-3 min-w-0">
+                  <Mail size={18} className="text-emerald-500 shrink-0" />
+                  <span className="min-w-0 break-words">
                     <EditableText path="contactEmail" value={content.contactEmail || "holantower@gmail.com"} />
                   </span>
                 </li>
                 <li className="flex items-center gap-3">
-                  <Phone size={18} className="text-emerald-500" />
+                  <Phone size={18} className="text-emerald-500 shrink-0" />
                   <span>
                     <EditableText path="contactPhone" value={content.contactPhone || "+8801577-601441"} />
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <Building2 size={18} className="text-emerald-500 mt-1" />
-                  <span className="max-w-[200px]">
+                  <Building2 size={18} className="text-emerald-500 mt-1 shrink-0" />
+                  <span className="max-w-[200px] md:max-w-none">
                     <EditableText path="contactAddress" value={content.contactAddress || "বাড়ি : #৭৫৫, হলান টাওয়ার, হলান, দক্ষিনখান ঢাকা - ১২৩০"} />
                   </span>
                 </li>

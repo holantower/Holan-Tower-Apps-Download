@@ -32,6 +32,7 @@ export interface AppContent {
   heroTitle2: string;
   heroSubtitle: string;
   heroImageUrl: string;
+  heroBgImageUrl?: string;
   features: AppFeature[];
   installSteps: InstallStep[];
   installTitle: string;
@@ -61,6 +62,7 @@ export const defaultContent: AppContent = {
   heroTitle2: "এখন হাতের মুঠোয়",
   heroSubtitle: "হলান টাওয়ার অ্যাপের মাধ্যমে সার্ভিস চার্জ, ডেসকো লাইভ ব্যালেন্স, ডেসকো রিচার্জ, নোটিশ দেখা এবং মেইনটেন্যান্স আপডেট পাওয়া এখন আরও সহজ ও নিরাপদ।",
   heroImageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Hero/holan-hero_CA3d0cl_x.jpg",
+  heroBgImageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Hero/holan-hero-bg_m-0dP7G7O.webp",
   features: [
     {
       icon: "CreditCard",

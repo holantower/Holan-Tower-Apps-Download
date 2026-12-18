@@ -99,6 +99,7 @@ export function collectContentImageUrls(content: AppContent): Set<string> {
   const urls = new Set<string>();
   if (content.logoUrl) urls.add(content.logoUrl);
   if (content.heroImageUrl) urls.add(content.heroImageUrl);
+  if (content.heroBgImageUrl) urls.add(content.heroBgImageUrl);
   for (const img of content.interfaceImages || []) {
     if (img) urls.add(img);
   }
@@ -465,4 +466,41 @@ export function hasLegacyHostedImages(content: AppContent): boolean {
   }
   return false;
 }
+
+const HERO_BG_SOURCE_URL =
+  'https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Hero/holan-hero-bg_m-0dP7G7O.webp';
+
+export async function ensureHeroBgUploadedToImageKit(): Promise<{
+  uploaded: boolean;
+  url: string;
+}> {
+  const ik = getImageKitConfig();
+  const content = await getStoredContent();
+  const currentUrl = (content.heroBgImageUrl || '').trim();
+
+  if (currentUrl && currentUrl.includes('/Holan_Tower-Download_APPS/Hero/')) {
+    return { uploaded: false, url: currentUrl };
+  }
+
+  if (!ik.configured) {
+    return { uploaded: false, url: currentUrl || HERO_BG_SOURCE_URL };
+  }
+
+  const sourceUrl = currentUrl || HERO_BG_SOURCE_URL;
+  const { buffer, contentType } = await fetchPublicImageBuffer(sourceUrl);
+  const ext = inferExtension(contentType, sourceUrl);
+  const uploaded = await uploadToImageKit({
+    buffer,
+    contentType,
+    fileName: `holan-hero-bg.${ext}`,
+    category: 'hero',
+    targetPath: 'heroBgImageUrl',
+    sourceUrl,
+  });
+
+  content.heroBgImageUrl = uploaded.url;
+  await saveStoredContent(content);
+  return { uploaded: true, url: uploaded.url };
+}
+
 

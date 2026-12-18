@@ -31,6 +31,7 @@ function validateContentPayload(body: unknown): body is AppContent {
   if (typeof candidate.buildingName !== 'string' || !candidate.buildingName.trim()) return false;
   if (!isValidHttpUrlOrRelative(candidate.logoUrl)) return false;
   if (!isValidHttpUrlOrRelative(candidate.heroImageUrl)) return false;
+  if (candidate.heroBgImageUrl && !isValidHttpUrlOrRelative(candidate.heroBgImageUrl)) return false;
 
   if (candidate.fbLink && !isValidHttpUrlOrRelative(candidate.fbLink)) return false;
   if (candidate.webLink && !isValidHttpUrlOrRelative(candidate.webLink)) return false;

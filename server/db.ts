@@ -189,6 +189,14 @@ export async function initDatabase(): Promise<void> {
       dirty = true;
     }
 
+    if (!parsed.heroBgImageUrl) {
+      updated = {
+        ...updated,
+        heroBgImageUrl: defaultContent.heroBgImageUrl,
+      };
+      dirty = true;
+    }
+
     if (dirty) {
       await dbExecute(
         'UPDATE app_content SET data = ?, updated_at = ? WHERE id = ?',
