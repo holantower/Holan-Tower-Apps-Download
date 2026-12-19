@@ -742,12 +742,14 @@ function PreviewFrame({
           width: 100%;
           height: 100%;
           overflow: hidden;
+          overscroll-behavior: none;
         }
         #preview-root {
           width: 100%;
           height: 100%;
           overflow-y: auto;
           overflow-x: hidden;
+          overscroll-behavior: contain;
           -webkit-overflow-scrolling: touch;
           scroll-behavior: smooth;
         }
@@ -945,7 +947,39 @@ export function AdminStudio({
   }, []);
 
   useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevHtmlHeight = html.style.height;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+    const prevBodyHeight = body.style.height;
+    const prevBodyPosition = body.style.position;
+    const prevBodyWidth = body.style.width;
+    const prevBodyInset = body.style.inset;
+
+    window.scrollTo(0, 0);
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    html.style.height = '100%';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+    body.style.height = '100%';
+    body.style.position = 'fixed';
+    body.style.inset = '0';
+    body.style.width = '100%';
+
     return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      html.style.height = prevHtmlHeight;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+      body.style.height = prevBodyHeight;
+      body.style.position = prevBodyPosition;
+      body.style.inset = prevBodyInset;
+      body.style.width = prevBodyWidth;
       if (previewScrollTimerRef.current) clearTimeout(previewScrollTimerRef.current);
       if (editorSyncTimerRef.current) clearTimeout(editorSyncTimerRef.current);
     };
@@ -1577,7 +1611,7 @@ export function AdminStudio({
   return (
     <StudioThemeContext.Provider value={isDark}>
       <div
-        className={`h-screen w-screen overflow-hidden flex flex-col font-admin tabular-nums transition-colors duration-200 ${
+        className={`fixed inset-0 w-full overflow-hidden overscroll-none flex flex-col font-admin tabular-nums transition-colors duration-200 ${
           isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
         }`}
       >
@@ -1884,7 +1918,7 @@ export function AdminStudio({
                         : 'bg-white border-slate-200 shadow-slate-300/60'
                     }`}
                   >
-                    <div className="max-h-[58vh] overflow-y-auto p-1.5 space-y-0.5">
+                    <div className="max-h-[58vh] overflow-y-auto overscroll-contain p-1.5 space-y-0.5">
                       {STUDIO_CATEGORIES.map((cat) => {
                         const isActive = cat.id === activeTab;
                         const count = getCategoryCount(cat.id);
@@ -1995,7 +2029,7 @@ export function AdminStudio({
               <div
                 ref={editorScrollRef}
                 onScroll={handleEditorScroll}
-                className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4"
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-4"
               >
               {showSection('general') && (
                 <div
@@ -3445,7 +3479,7 @@ export function AdminStudio({
         {/* Slim Bottom Dock: Editor / Live Preview Switcher (Mobile & Tablet) */}
         <nav
           aria-label="এডিটর ও প্রিভিউ পরিবর্তন"
-          className={`lg:hidden shrink-0 px-2.5 py-1.5 border-t backdrop-blur-xl z-40 transition-colors ${
+          className={`lg:hidden shrink-0 px-2.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] border-t backdrop-blur-xl z-40 transition-colors ${
             isDark
               ? 'bg-slate-900/95 border-slate-800'
               : 'bg-white/95 border-slate-200'
