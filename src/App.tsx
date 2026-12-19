@@ -58,6 +58,18 @@ export default function App() {
     }
   }, [darkMode]);
 
+  const checkAuthStatus = async () => {
+    try {
+      const res = await fetch('/api/auth/status', { cache: 'no-store' });
+      if (res.ok) {
+        const status = await res.json();
+        setNeedsAdminSetup(Boolean(status.needsSetup));
+      }
+    } catch {
+      // ignore probe error during initial load
+    }
+  };
+
   useEffect(() => {
     async function loadContent() {
       try {
@@ -75,21 +87,19 @@ export default function App() {
       }
     }
 
-    async function checkAuthStatus() {
-      try {
-        const res = await fetch('/api/auth/status', { cache: 'no-store' });
-        if (res.ok) {
-          const status = await res.json();
-          setNeedsAdminSetup(Boolean(status.needsSetup));
-        }
-      } catch {
-        // ignore probe error during initial load
-      }
-    }
-
     loadContent();
-    checkAuthStatus();
+    void checkAuthStatus();
   }, []);
+
+  const normalizeDigits = (raw: string): string => {
+    const bengaliDigits = '০১২৩৪৫৬৭৮৯';
+    return raw
+      .replace(/[০-৯]/g, (ch) => {
+        const idx = bengaliDigits.indexOf(ch);
+        return idx >= 0 ? String(idx) : ch;
+      })
+      .replace(/\D/g, '');
+  };
 
   const handleCloseModal = () => {
     setIsAdminModalOpen(false);
@@ -99,7 +109,7 @@ export default function App() {
   };
 
   const submitPin = async (rawPin: string) => {
-    const cleaned = rawPin.replace(/\D/g, '').trim();
+    const cleaned = normalizeDigits(rawPin).trim();
     if (!cleaned) {
       setLoginError('অনুগ্রহ করে পিন দিন।');
       return;
@@ -117,8 +127,16 @@ export default function App() {
         body: JSON.stringify({ pin: cleaned }),
       });
 
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload.token) {
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload?.token) {
+        if (payload?.needsSetup) {
+          setNeedsAdminSetup(true);
+        }
+        if (response.status >= 500 || !payload) {
+          throw new Error(
+            payload?.error || 'সার্ভার সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
+          );
+        }
         throw new Error(payload.error || 'ভুল পিন! আবার চেষ্টা করুন।');
       }
 
@@ -137,7 +155,7 @@ export default function App() {
   };
 
   const handlePinUpdate = (nextRaw: string) => {
-    const digitsOnly = nextRaw.replace(/\D/g, '').slice(0, 12);
+    const digitsOnly = normalizeDigits(nextRaw).slice(0, 12);
     setPin(digitsOnly);
     if (loginError) setLoginError('');
     if (!needsAdminSetup && digitsOnly.length === AUTO_SUBMIT_PIN_LENGTH) {
@@ -266,7 +284,10 @@ export default function App() {
           content={content}
           darkMode={darkMode}
           onToggleTheme={() => setDarkMode((prev) => !prev)}
-          onOpenAdmin={() => setIsAdminModalOpen(true)}
+          onOpenAdmin={() => {
+            setIsAdminModalOpen(true);
+            void checkAuthStatus();
+          }}
         />
       )}
 

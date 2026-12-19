@@ -81,6 +81,25 @@ export function createApiApp(): Express {
 
   const jsonParser = express.json({ limit: '15mb' });
   app.use((req: Request, res: Response, next: NextFunction) => {
+    if (typeof req.body === 'string') {
+      try {
+        req.body = req.body.trim() ? JSON.parse(req.body) : {};
+      } catch {
+        req.body = {};
+      }
+      next();
+      return;
+    }
+    if (Buffer.isBuffer(req.body)) {
+      try {
+        const text = req.body.toString('utf8').trim();
+        req.body = text ? JSON.parse(text) : {};
+      } catch {
+        req.body = {};
+      }
+      next();
+      return;
+    }
     if (req.body !== undefined) {
       next();
       return;
@@ -183,8 +202,13 @@ export function createApiApp(): Express {
       const result = await loginAdmin(username, secret);
       res.json(result);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'লগইন ব্যর্থ হয়েছে।';
-      res.status(401).json({ error: message });
+      const errObj = error as { message?: string; needsSetup?: boolean; statusCode?: number };
+      const message = errObj?.message || 'লগইন ব্যর্থ হয়েছে।';
+      const status = typeof errObj?.statusCode === 'number' ? errObj.statusCode : 401;
+      res.status(status).json({
+        error: message,
+        ...(errObj?.needsSetup ? { needsSetup: true } : {}),
+      });
     }
   });
 

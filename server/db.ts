@@ -1,5 +1,4 @@
 import { createClient, type Client, type InValue } from '@libsql/client';
-import Database from 'better-sqlite3';
 import { defaultContent, type AppContent } from '../src/defaultContent.ts';
 
 interface DbQueryResult {
@@ -7,10 +6,35 @@ interface DbQueryResult {
   rowsAffected: number;
 }
 
+interface SqlitePreparedLike {
+  all: (...args: unknown[]) => Array<Record<string, unknown>>;
+  run: (...args: unknown[]) => { changes: number };
+}
+
+interface SqliteDatabaseLike {
+  prepare: (sql: string) => SqlitePreparedLike;
+}
+
 const FALLBACK_DB_PATH = '/tmp/holan-tower-fallback.db';
 
 let tursoClient: Client | null = null;
-let localDb: InstanceType<typeof Database> | null = null;
+let localDbPromise: Promise<SqliteDatabaseLike | null> | null = null;
+let usingMemoryFallback = false;
+
+const memoryStore = {
+  appContent: new Map<string, { data: string; updated_at: string }>(),
+  adminConfig: new Map<
+    string,
+    {
+      id: string;
+      username: string;
+      password_hash: string;
+      salt: string;
+      created_at: string;
+    }
+  >(),
+  imageAssets: new Map<string, Record<string, unknown>>(),
+};
 
 function isTursoConfigured(): boolean {
   const url = (process.env.TURSO_DATABASE_URL || '').trim();
@@ -29,11 +53,125 @@ function getTursoClient(): Client | null {
   return tursoClient;
 }
 
-function getLocalDb(): InstanceType<typeof Database> {
-  if (!localDb) {
-    localDb = new Database(FALLBACK_DB_PATH);
+async function getLocalDb(): Promise<SqliteDatabaseLike | null> {
+  if (localDbPromise) return localDbPromise;
+  localDbPromise = (async () => {
+    try {
+      const sqliteModuleName = 'better-sqlite3';
+      const mod = (await import(sqliteModuleName)) as {
+        default?: new (path: string) => SqliteDatabaseLike;
+      };
+      const DatabaseCtor = mod.default;
+      if (!DatabaseCtor) {
+        usingMemoryFallback = true;
+        return null;
+      }
+      return new DatabaseCtor(FALLBACK_DB_PATH);
+    } catch (err) {
+      console.warn('better-sqlite3 unavailable in runtime, using in-memory store:', err);
+      usingMemoryFallback = true;
+      return null;
+    }
+  })();
+  return localDbPromise;
+}
+
+function executeInMemory(sql: string, args: InValue[]): DbQueryResult {
+  const compact = sql.replace(/\s+/g, ' ').trim();
+  const upper = compact.toUpperCase();
+
+  if (upper.startsWith('CREATE TABLE')) {
+    return { rows: [], rowsAffected: 0 };
   }
-  return localDb;
+
+  if (upper.startsWith('PRAGMA TABLE_INFO(ADMIN_CONFIG)')) {
+    return {
+      rows: [
+        { name: 'id' },
+        { name: 'username' },
+        { name: 'password_hash' },
+        { name: 'salt' },
+        { name: 'created_at' },
+      ],
+      rowsAffected: 0,
+    };
+  }
+
+  if (upper.startsWith('PRAGMA TABLE_INFO(IMAGE_ASSETS)')) {
+    return {
+      rows: [
+        { name: 'id' },
+        { name: 'category' },
+        { name: 'target_path' },
+        { name: 'source_url' },
+        { name: 'imagekit_file_id' },
+        { name: 'imagekit_url' },
+        { name: 'folder_path' },
+        { name: 'created_at' },
+      ],
+      rowsAffected: 0,
+    };
+  }
+
+  if (upper.startsWith('SELECT DATA FROM APP_CONTENT')) {
+    const id = String(args[0] ?? 'main');
+    const row = memoryStore.appContent.get(id);
+    return { rows: row ? [{ data: row.data }] : [], rowsAffected: 0 };
+  }
+
+  if (upper.startsWith('INSERT INTO APP_CONTENT')) {
+    const id = String(args[0] ?? 'main');
+    const data = String(args[1] ?? '');
+    const updated_at = String(args[2] ?? '');
+    memoryStore.appContent.set(id, { data, updated_at });
+    return { rows: [], rowsAffected: 1 };
+  }
+
+  if (upper.startsWith('UPDATE APP_CONTENT')) {
+    const data = String(args[0] ?? '');
+    const updated_at = String(args[1] ?? '');
+    const id = String(args[2] ?? 'main');
+    memoryStore.appContent.set(id, { data, updated_at });
+    return { rows: [], rowsAffected: 1 };
+  }
+
+  if (upper.startsWith('SELECT USERNAME, PASSWORD_HASH, SALT FROM ADMIN_CONFIG')) {
+    const id = String(args[0] ?? 'primary');
+    const row = memoryStore.adminConfig.get(id);
+    return { rows: row ? [row] : [], rowsAffected: 0 };
+  }
+
+  if (upper.startsWith('INSERT INTO ADMIN_CONFIG')) {
+    const id = String(args[0] ?? 'primary');
+    if (memoryStore.adminConfig.has(id)) {
+      return { rows: [], rowsAffected: 0 };
+    }
+    memoryStore.adminConfig.set(id, {
+      id,
+      username: String(args[1] ?? 'admin'),
+      password_hash: String(args[2] ?? ''),
+      salt: String(args[3] ?? ''),
+      created_at: String(args[4] ?? ''),
+    });
+    return { rows: [], rowsAffected: 1 };
+  }
+
+  if (upper.startsWith('INSERT INTO IMAGE_ASSETS')) {
+    const id = String(args[0] ?? '');
+    memoryStore.imageAssets.set(id, {
+      id,
+      category: args[1],
+      target_path: args[2],
+      source_url: args[3],
+      imagekit_file_id: args[4],
+      imagekit_url: args[5],
+      folder_path: args[6],
+      created_at: args[7],
+    });
+    return { rows: [], rowsAffected: 1 };
+  }
+
+  return { rows: [], rowsAffected: 0 };
 }
 
 export async function dbExecute(sql: string, args: InValue[] = []): Promise<DbQueryResult> {
@@ -46,7 +184,11 @@ export async function dbExecute(sql: string, args: InValue[] = []): Promise<DbQu
     };
   }
 
-  const db = getLocalDb();
+  const db = await getLocalDb();
+  if (!db) {
+    return executeInMemory(sql, args);
+  }
+
   const normalized = sql.trim().toUpperCase();
   const sqliteArgs = args.map((arg) => (arg === undefined ? null : arg)) as Array<string | number | bigint | Buffer | null>;
 
@@ -59,8 +201,9 @@ export async function dbExecute(sql: string, args: InValue[] = []): Promise<DbQu
   return { rows: [], rowsAffected: info.changes };
 }
 
-export function getStorageMode(): 'turso' | 'sqlite-fallback' {
-  return isTursoConfigured() ? 'turso' : 'sqlite-fallback';
+export function getStorageMode(): 'turso' | 'sqlite-fallback' | 'memory-fallback' {
+  if (isTursoConfigured()) return 'turso';
+  return usingMemoryFallback ? 'memory-fallback' : 'sqlite-fallback';
 }
 
 function mergeWithDefaults(partial: Partial<AppContent>): AppContent {

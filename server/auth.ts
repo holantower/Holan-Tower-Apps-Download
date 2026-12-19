@@ -4,13 +4,45 @@ import { dbExecute } from './db.ts';
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getSessionSecret(): string {
-  const configured = (process.env.SESSION_SECRET || '').trim();
-  return configured || EPHEMERAL_SESSION_SECRET;
+function normalizeEnvSecret(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  return trimmed.replace(/^(['"])(.*)\1$/, '$2').trim();
 }
 
 function getEnvPasscode(): string {
-  return (process.env.ADMIN_PASSCODE || '').trim();
+  return (
+    normalizeEnvSecret(process.env.ADMIN_PASSCODE) ||
+    normalizeEnvSecret(process.env.ADMIN_PIN) ||
+    normalizeEnvSecret(process.env.PASSCODE)
+  );
+}
+
+function getSessionSecret(): string {
+  const configured = normalizeEnvSecret(process.env.SESSION_SECRET);
+  if (configured) return configured;
+
+  const stableSeed = [
+    getEnvPasscode(),
+    normalizeEnvSecret(process.env.TURSO_AUTH_TOKEN),
+    normalizeEnvSecret(process.env.IMAGEKIT_PRIVATE_KEY),
+  ]
+    .filter(Boolean)
+    .join(':');
+
+  if (stableSeed) {
+    return crypto.createHash('sha256').update(`holan-session:${stableSeed}`).digest('hex');
+  }
+  return EPHEMERAL_SESSION_SECRET;
+}
+
+function normalizePinDigits(raw: string): string {
+  const bengaliDigits = '০১২৩৪৫৬৭৮৯';
+  return raw
+    .trim()
+    .replace(/[০-৯]/g, (ch) => {
+      const idx = bengaliDigits.indexOf(ch);
+      return idx >= 0 ? String(idx) : ch;
+    });
 }
 
 export interface AdminTokenPayload {
@@ -116,7 +148,7 @@ export async function setupFirstAdmin(usernameInput: string, passwordInput: stri
   }
 
   const username = usernameInput.trim() || 'admin';
-  const password = passwordInput.trim();
+  const password = normalizePinDigits(passwordInput);
   if (password.length < 4) {
     throw new Error('পিন কমপক্ষে ৪ অক্ষরের হতে হবে।');
   }
@@ -141,12 +173,12 @@ export async function setupFirstAdmin(usernameInput: string, passwordInput: stri
 
 export async function loginAdmin(usernameInput: string, passwordInput: string): Promise<{ token: string; username: string }> {
   const username = usernameInput.trim() || 'admin';
-  const password = passwordInput.trim();
+  const password = normalizePinDigits(passwordInput);
   if (!password) {
     throw new Error('পিন দিন।');
   }
 
-  const envPass = getEnvPasscode();
+  const envPass = normalizePinDigits(getEnvPasscode());
   if (envPass.length > 0) {
     if (!constantTimeStringMatch(password, envPass)) {
       throw new Error('ভুল পিন! আবার চেষ্টা করুন।');
@@ -156,7 +188,13 @@ export async function loginAdmin(usernameInput: string, passwordInput: string): 
 
   const claimed = await getClaimedAdmin();
   if (!claimed) {
-    throw new Error('প্রথমে প্রথমবারের মতো অ্যাডমিন পিন সেটআপ করুন।');
+    const err = new Error('প্রথমে প্রথমবারের মতো অ্যাডমিন পিন সেটআপ করুন।') as Error & {
+      needsSetup?: boolean;
+      statusCode?: number;
+    };
+    err.needsSetup = true;
+    err.statusCode = 409;
+    throw err;
   }
 
   const derived = crypto.scryptSync(password, claimed.salt, 64);
