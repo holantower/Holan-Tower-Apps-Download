@@ -28,11 +28,25 @@ export interface AppContent {
   buildingName: string;
   location: string;
   logoUrl: string;
+  navDownloadText?: string;
+  downloadUrl?: string;
+  supportLink?: string;
   heroTitle1: string;
   heroTitle2: string;
   heroSubtitle: string;
+  heroDownloadBtnText?: string;
+  heroWebBtnText?: string;
   heroImageUrl: string;
   heroBgImageUrl?: string;
+  heroPhoneBadgeTitle?: string;
+  heroPhoneBadgeSubtitle?: string;
+  heroCard1Label?: string;
+  heroCard1Text?: string;
+  heroCard2Label?: string;
+  heroCard2Text?: string;
+  featuresBadge?: string;
+  featuresTitle?: string;
+  featuresSubtitle?: string;
   features: AppFeature[];
   installSteps: InstallStep[];
   installTitle: string;
@@ -40,12 +54,24 @@ export interface AppContent {
   interfaceTitle: string;
   interfaceSubtitle: string;
   interfaceImages: string[];
+  faqTitle?: string;
+  faqSubtitle?: string;
   faqs: FaqItem[];
+  appCardTitle?: string;
+  appCardSubtitle?: string;
+  appCardDownloadText?: string;
   appDetails: AppDetails;
   whyTitle: string;
   whySubtitle: string;
   whyFeatures: string[];
+  ctaTitle?: string;
+  ctaSubtitle?: string;
+  ctaDownloadText?: string;
+  ctaSupportText?: string;
+  ctaTrustText?: string;
   footerDesc: string;
+  footerCopyright?: string;
+  footerCredit?: string;
   fbLink: string;
   webLink: string;
   contactEmail: string;
@@ -58,11 +84,25 @@ export const defaultContent: AppContent = {
   buildingName: "হলান টাওয়ার",
   location: "হলান, দক্ষিণখান",
   logoUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Logo/holan-logo_BxxGU2n8Q.png",
+  navDownloadText: "ডাউনলোড",
+  downloadUrl: "https://localapkbuilder.vercel.app/api/builds/rifat/HolanTower-Official.apk/download",
+  supportLink: "tel:+8801577601441",
   heroTitle1: "আপনার বিল্ডিং ব্যবস্থাপনা",
   heroTitle2: "এখন হাতের মুঠোয়",
   heroSubtitle: "হলান টাওয়ার অ্যাপের মাধ্যমে সার্ভিস চার্জ, ডেসকো লাইভ ব্যালেন্স, ডেসকো রিচার্জ, নোটিশ দেখা এবং মেইনটেন্যান্স আপডেট পাওয়া এখন আরও সহজ ও নিরাপদ।",
+  heroDownloadBtnText: "এখনই ডাউনলোড করুন",
+  heroWebBtnText: "ওয়েব ভার্সন",
   heroImageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Hero/holan-hero_CA3d0cl_x.jpg",
   heroBgImageUrl: "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Hero/holan-hero-bg_m-0dP7G7O.webp",
+  heroPhoneBadgeTitle: "সার্ভিস চার্জ",
+  heroPhoneBadgeSubtitle: "পরিশোধ সফল হয়েছে",
+  heroCard1Label: "নোটিশ",
+  heroCard1Text: "আগামীকাল লিফট মেইনটেন্যান্স চলবে",
+  heroCard2Label: "ডেসকো ব্যালেন্স",
+  heroCard2Text: "লাইভ ডেসকো ব্যালেন্স এখানেই",
+  featuresBadge: "ফিচারসমূহ",
+  featuresTitle: "বিল্ডিং ম্যানেজমেন্ট এখন আরও সহজ",
+  featuresSubtitle: "হলান টাওয়ার অ্যাপের মাধ্যমে আপনার দৈনন্দিন জীবনের সকল কাজ এখন এক ক্লিকেই সম্ভব।",
   features: [
     {
       icon: "CreditCard",
@@ -168,6 +208,8 @@ export const defaultContent: AppContent = {
     "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Screenshots/screenshot-3_6a_jHOebE.jpg",
     "https://ik.imagekit.io/holantower/Holan_Tower-Download_APPS/Screenshots/screenshot-4_vHXJfX5Zv.jpg"
   ],
+  faqTitle: "সচরাচর জিজ্ঞাসিত প্রশ্ন",
+  faqSubtitle: "আপনার মনে হতে পারে এমন কিছু প্রশ্নের উত্তর",
   faqs: [
     {
       q: "অ্যাপ কিভাবে ডাউনলোড করবো?",
@@ -186,6 +228,9 @@ export const defaultContent: AppContent = {
       a: "বর্তমানে এটি শুধুমাত্র অ্যান্ড্রয়েড ব্যবহারকারীদের জন্য। আইওএস ভার্সন শীঘ্রই আসছে।"
     }
   ],
+  appCardTitle: "হলান টাওয়ার অ্যাপ",
+  appCardSubtitle: "অফিসিয়াল ভার্সন",
+  appCardDownloadText: "সরাসরি ডাউনলোড করুন",
   appDetails: {
     version: "5.0",
     size: "১৯ মেগাবাইট",
@@ -202,7 +247,14 @@ export const defaultContent: AppContent = {
     "সিকিউরড কমিউনিকেশন চ্যানেল",
     "সম্পূর্ণ ডিজিটাল ম্যানেজমেন্ট সিস্টেম"
   ],
+  ctaTitle: "আজই যুক্ত হোন আমাদের ডিজিটাল কমিউনিটিতে",
+  ctaSubtitle: "আপনার জীবনযাত্রাকে আরও সহজ, নিরাপদ এবং আধুনিক করতে হলান টাওয়ার অ্যাপটি আজই ডাউনলোড করুন।",
+  ctaDownloadText: "ডাউনলোড করুন",
+  ctaSupportText: "সাপোর্ট",
+  ctaTrustText: "১০০% নিরাপদ ও সুরক্ষিত ডাউনলোড",
   footerDesc: "আধুনিক আবাসন ব্যবস্থাপনার এক অনন্য উদাহরণ। আমরা নিশ্চিত করি সর্বোচ্চ নিরাপত্তা এবং নাগরিক সুবিধা।",
+  footerCopyright: "© ২০২৬ হলান টাওয়ার। সর্বস্বত্ব সংরক্ষিত।",
+  footerCredit: "Design By A.H.M. RIFAT HASAN",
   fbLink: "https://www.facebook.com/holantower",
   webLink: "https://holantower.vercel.app/",
   contactEmail: "holantower@gmail.com",

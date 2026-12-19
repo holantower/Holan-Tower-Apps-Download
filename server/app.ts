@@ -35,6 +35,16 @@ function validateContentPayload(body: unknown): body is AppContent {
 
   if (candidate.fbLink && !isValidHttpUrlOrRelative(candidate.fbLink)) return false;
   if (candidate.webLink && !isValidHttpUrlOrRelative(candidate.webLink)) return false;
+  if (candidate.downloadUrl && !isValidHttpUrlOrRelative(candidate.downloadUrl)) return false;
+  if (
+    candidate.supportLink &&
+    typeof candidate.supportLink === 'string' &&
+    candidate.supportLink.trim()
+  ) {
+    const sup = candidate.supportLink.trim();
+    const isTelOrMail = sup.startsWith('tel:') || sup.startsWith('mailto:');
+    if (!isTelOrMail && !isValidHttpUrlOrRelative(sup)) return false;
+  }
   if (candidate.mapEmbedUrl && !isValidHttpUrlOrRelative(candidate.mapEmbedUrl)) return false;
 
   if (Array.isArray(candidate.interfaceImages)) {
@@ -147,8 +157,13 @@ export function createApiApp(): Express {
   app.post('/api/auth/setup', async (req: Request, res: Response) => {
     try {
       const username = typeof req.body?.username === 'string' ? req.body.username : 'admin';
-      const password = typeof req.body?.password === 'string' ? req.body.password : '';
-      const result = await setupFirstAdmin(username, password);
+      const secret =
+        typeof req.body?.pin === 'string'
+          ? req.body.pin
+          : typeof req.body?.password === 'string'
+            ? req.body.password
+            : '';
+      const result = await setupFirstAdmin(username, secret);
       res.json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'অ্যাডমিন সেটআপ ব্যর্থ হয়েছে।';
@@ -158,9 +173,14 @@ export function createApiApp(): Express {
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
-      const username = typeof req.body?.username === 'string' ? req.body.username : '';
-      const password = typeof req.body?.password === 'string' ? req.body.password : '';
-      const result = await loginAdmin(username, password);
+      const username = typeof req.body?.username === 'string' ? req.body.username : 'admin';
+      const secret =
+        typeof req.body?.pin === 'string'
+          ? req.body.pin
+          : typeof req.body?.password === 'string'
+            ? req.body.password
+            : '';
+      const result = await loginAdmin(username, secret);
       res.json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'লগইন ব্যর্থ হয়েছে।';

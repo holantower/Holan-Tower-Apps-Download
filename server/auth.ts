@@ -112,13 +112,13 @@ export async function getAuthStatus(): Promise<{ needsSetup: boolean; configured
 export async function setupFirstAdmin(usernameInput: string, passwordInput: string): Promise<{ token: string; username: string }> {
   const envPass = getEnvPasscode();
   if (envPass.length > 0) {
-    throw new Error('অ্যাডমিন পাসকোড ইতিমধ্যেই সার্ভার এনভায়রনমেন্টে সেট করা আছে।');
+    throw new Error('অ্যাডমিন পিন ইতিমধ্যেই সার্ভার এনভায়রনমেন্টে সেট করা আছে।');
   }
 
   const username = usernameInput.trim() || 'admin';
   const password = passwordInput.trim();
   if (password.length < 4) {
-    throw new Error('পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।');
+    throw new Error('পিন কমপক্ষে ৪ অক্ষরের হতে হবে।');
   }
 
   const salt = crypto.randomBytes(16).toString('hex');
@@ -133,7 +133,7 @@ export async function setupFirstAdmin(usernameInput: string, passwordInput: stri
   );
 
   if (insertResult.rowsAffected === 0) {
-    throw new Error('অ্যাডমিন অ্যাকাউন্ট ইতিমধ্যেই তৈরি করা হয়েছে। লগইন করুন।');
+    throw new Error('অ্যাডমিন পিন ইতিমধ্যেই সেট করা হয়েছে। পিন দিয়ে লগইন করুন।');
   }
 
   return { token: signToken(username), username };
@@ -143,33 +143,29 @@ export async function loginAdmin(usernameInput: string, passwordInput: string): 
   const username = usernameInput.trim() || 'admin';
   const password = passwordInput.trim();
   if (!password) {
-    throw new Error('পাসওয়ার্ড দিন।');
+    throw new Error('পিন দিন।');
   }
 
   const envPass = getEnvPasscode();
   if (envPass.length > 0) {
     if (!constantTimeStringMatch(password, envPass)) {
-      throw new Error('ভুল ইউজারনেম বা পাসওয়ার্ড!');
+      throw new Error('ভুল পিন! আবার চেষ্টা করুন।');
     }
     return { token: signToken(username), username };
   }
 
   const claimed = await getClaimedAdmin();
   if (!claimed) {
-    throw new Error('প্রথমে প্রথমবারের মতো অ্যাডমিন পাসওয়ার্ড সেটআপ করুন।');
-  }
-
-  if (claimed.username.toLowerCase() !== username.toLowerCase()) {
-    throw new Error('ভুল ইউজারনেম বা পাসওয়ার্ড!');
+    throw new Error('প্রথমে প্রথমবারের মতো অ্যাডমিন পিন সেটআপ করুন।');
   }
 
   const derived = crypto.scryptSync(password, claimed.salt, 64);
   const stored = Buffer.from(claimed.passwordHash, 'hex');
   if (derived.length !== stored.length || !crypto.timingSafeEqual(derived, stored)) {
-    throw new Error('ভুল ইউজারনেম বা পাসওয়ার্ড!');
+    throw new Error('ভুল পিন! আবার চেষ্টা করুন।');
   }
 
-  return { token: signToken(claimed.username), username: claimed.username };
+  return { token: signToken(claimed.username || 'admin'), username: claimed.username || 'admin' };
 }
 
 export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
