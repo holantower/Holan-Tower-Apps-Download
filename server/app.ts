@@ -1,6 +1,6 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import { initDatabase, getStoredContent, saveStoredContent, getStorageMode } from './db.ts';
-import { getAuthStatus, setupFirstAdmin, loginAdmin, requireAdmin } from './auth.ts';
+import { getAuthStatus, setupFirstAdmin, loginAdmin, requireAdmin, hasEnvPasscode } from './auth.ts';
 import {
   fetchPublicImageBuffer,
   isAllowedProxyTarget,
@@ -107,7 +107,14 @@ export function createApiApp(): Express {
     jsonParser(req, res, next);
   });
 
-  app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
+    if (
+      hasEnvPasscode() &&
+      (req.path === '/auth/status' || req.path === '/auth/login' || req.path === '/health')
+    ) {
+      next();
+      return;
+    }
     try {
       await ensureDatabaseInitialized();
       next();

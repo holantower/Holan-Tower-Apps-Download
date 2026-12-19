@@ -36,9 +36,14 @@ const memoryStore = {
   imageAssets: new Map<string, Record<string, unknown>>(),
 };
 
+function cleanEnvValue(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  return trimmed.replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
 function isTursoConfigured(): boolean {
-  const url = (process.env.TURSO_DATABASE_URL || '').trim();
-  const authToken = (process.env.TURSO_AUTH_TOKEN || '').trim();
+  const url = cleanEnvValue(process.env.TURSO_DATABASE_URL);
+  const authToken = cleanEnvValue(process.env.TURSO_AUTH_TOKEN);
   return Boolean(url && authToken);
 }
 
@@ -46,8 +51,8 @@ function getTursoClient(): Client | null {
   if (!isTursoConfigured()) return null;
   if (!tursoClient) {
     tursoClient = createClient({
-      url: process.env.TURSO_DATABASE_URL!.trim(),
-      authToken: process.env.TURSO_AUTH_TOKEN!.trim(),
+      url: cleanEnvValue(process.env.TURSO_DATABASE_URL),
+      authToken: cleanEnvValue(process.env.TURSO_AUTH_TOKEN),
     });
   }
   return tursoClient;

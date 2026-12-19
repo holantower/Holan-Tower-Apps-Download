@@ -3,6 +3,10 @@ import { createApiApp } from '../server/app.ts';
 
 const app = createApiApp();
 
-export default function handler(req: IncomingMessage, res: ServerResponse): void {
-  app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+export default function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    res.once('finish', resolve);
+    res.once('close', resolve);
+    app(req as Parameters<typeof app>[0], res as Parameters<typeof app>[1]);
+  });
 }

@@ -5,8 +5,14 @@ import { dbExecute } from './db.ts';
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
 function normalizeEnvSecret(raw?: string): string {
-  const trimmed = (raw || '').trim();
-  return trimmed.replace(/^(['"])(.*)\1$/, '$2').trim();
+  const cleaned = (raw || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .trim();
+  return cleaned.replace(/^(['"])(.*)\1$/, '$2').trim();
+}
+
+export function hasEnvPasscode(): boolean {
+  return getEnvPasscode().length > 0;
 }
 
 function getEnvPasscode(): string {
@@ -125,10 +131,13 @@ async function getClaimedAdmin(): Promise<{ username: string; passwordHash: stri
   const res = await dbExecute('SELECT username, password_hash, salt FROM admin_config WHERE id = ?', ['primary']);
   if (res.rows.length === 0) return null;
   const row = res.rows[0];
+  const passwordHash = String(row.password_hash || '').trim();
+  const salt = String(row.salt || '').trim();
+  if (!passwordHash || !salt) return null;
   return {
     username: String(row.username || ''),
-    passwordHash: String(row.password_hash || ''),
-    salt: String(row.salt || ''),
+    passwordHash,
+    salt,
   };
 }
 
@@ -157,16 +166,21 @@ export async function setupFirstAdmin(usernameInput: string, passwordInput: stri
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
   const now = new Date().toISOString();
 
-  const insertResult = await dbExecute(
-    `INSERT INTO admin_config (id, username, password_hash, salt, created_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO NOTHING`,
-    ['primary', username, derived, salt, now]
-  );
-
-  if (insertResult.rowsAffected === 0) {
+  const existing = await getClaimedAdmin();
+  if (existing) {
     throw new Error('অ্যাডমিন পিন ইতিমধ্যেই সেট করা হয়েছে। পিন দিয়ে লগইন করুন।');
   }
+
+  await dbExecute(
+    `INSERT INTO admin_config (id, username, password_hash, salt, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       username = excluded.username,
+       password_hash = excluded.password_hash,
+       salt = excluded.salt,
+       created_at = excluded.created_at`,
+    ['primary', username, derived, salt, now]
+  );
 
   return { token: signToken(username), username };
 }
