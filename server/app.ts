@@ -1,6 +1,6 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
-import { initDatabase, getStoredContent, saveStoredContent, getStorageMode } from './db.ts';
-import { getAuthStatus, loginAdmin, requireAdmin } from './auth.ts';
+import { initDatabase, getStoredContent, saveStoredContent, getStorageMode } from './db.js';
+import { getAuthStatus, loginAdmin, requireAdmin } from './auth.js';
 import {
   fetchPublicImageBuffer,
   isAllowedProxyTarget,
@@ -8,8 +8,8 @@ import {
   migrateAllContentImages,
   getImageKitConfig,
   getMigrationState,
-} from './imagekit.ts';
-import type { AppContent } from '../src/defaultContent.ts';
+} from './imagekit.js';
+import type { AppContent } from '../src/defaultContent.js';
 
 function isValidHttpUrlOrRelative(value: unknown): boolean {
   if (typeof value !== 'string') return false;

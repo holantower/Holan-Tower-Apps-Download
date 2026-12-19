@@ -2,14 +2,14 @@ import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
-import { createApiApp, ensureDatabaseInitialized } from './server/app.ts';
-import { getStoredContent } from './server/db.ts';
+import { createApiApp, ensureDatabaseInitialized } from './server/app.js';
+import { getStoredContent } from './server/db.js';
 import {
   getImageKitConfig,
   hasLegacyHostedImages,
   migrateAllContentImages,
   ensureHeroBgUploadedToImageKit,
-} from './server/imagekit.ts';
+} from './server/imagekit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

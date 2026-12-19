@@ -1,5 +1,5 @@
 import { createClient, type Client, type InValue } from '@libsql/client';
-import { defaultContent, type AppContent } from '../src/defaultContent.ts';
+import { defaultContent, type AppContent } from '../src/defaultContent.js';
 
 interface DbQueryResult {
   rows: Array<Record<string, unknown>>;

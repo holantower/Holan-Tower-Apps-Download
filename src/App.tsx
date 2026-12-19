@@ -5,6 +5,7 @@ import { defaultContent, type AppContent } from './defaultContent';
 import { SiteView } from './components/SiteView';
 import { AdminStudio } from './components/AdminStudio';
 import { fetchApiJson, formatFriendlyApiError } from './lib/http';
+import { normalizePinDigits, verifyFixedPinDirect } from './lib/pin';
 
 const AUTO_SUBMIT_PIN_LENGTH = 4;
 
@@ -30,6 +31,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
 
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
@@ -42,6 +44,7 @@ export default function App() {
   } | null>(null);
 
   const adminTokenRef = useRef<string | null>(adminToken);
+  const verifiedPinRef = useRef<string>('');
   const pinInputRef = useRef<HTMLInputElement>(null);
   const authSubmittingRef = useRef(false);
 
@@ -50,11 +53,11 @@ export default function App() {
   }, [adminToken]);
 
   useEffect(() => {
-    if (isAdminModalOpen && !adminToken) {
+    if (isAdminModalOpen && !isAdminUnlocked) {
       const timer = setTimeout(() => pinInputRef.current?.focus(), 60);
       return () => clearTimeout(timer);
     }
-  }, [isAdminModalOpen, adminToken]);
+  }, [isAdminModalOpen, isAdminUnlocked]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -95,16 +98,6 @@ export default function App() {
     };
   }, []);
 
-  const normalizeDigits = (raw: string): string => {
-    const bengaliDigits = '০১২৩৪৫৬৭৮৯';
-    return raw
-      .replace(/[০-৯]/g, (ch) => {
-        const idx = bengaliDigits.indexOf(ch);
-        return idx >= 0 ? String(idx) : ch;
-      })
-      .replace(/\D/g, '');
-  };
-
   const handleCloseModal = () => {
     setIsAdminModalOpen(false);
     setPin('');
@@ -112,8 +105,30 @@ export default function App() {
     setShowPin(false);
   };
 
+  const obtainServerToken = async (verifiedPin: string): Promise<string | null> => {
+    if (!verifiedPin) return null;
+    try {
+      const { response, data: payload } = await fetchApiJson<{
+        token?: string;
+      }>('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: verifiedPin }),
+      });
+      if (response.ok && payload?.token) {
+        const nextToken = String(payload.token);
+        adminTokenRef.current = nextToken;
+        setAdminToken(nextToken);
+        return nextToken;
+      }
+    } catch (err) {
+      console.warn('Background admin session sync deferred:', err);
+    }
+    return null;
+  };
+
   const submitPin = async (rawPin: string) => {
-    const cleaned = normalizeDigits(rawPin).trim();
+    const cleaned = normalizePinDigits(rawPin).trim();
     if (!cleaned) {
       setLoginError('অনুগ্রহ করে পিন দিন।');
       return;
@@ -124,33 +139,19 @@ export default function App() {
     setLoginError('');
     setIsAuthSubmitting(true);
     try {
-      const { response, data: payload, rawText } = await fetchApiJson<{
-        token?: string;
-        error?: string;
-      }>('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin: cleaned }),
-      });
-
-      if (!response.ok || !payload?.token) {
-        throw new Error(
-          formatFriendlyApiError(
-            response.status,
-            payload?.error,
-            rawText,
-            'ভুল পিন! আবার চেষ্টা করুন।'
-          )
-        );
+      const isValid = await verifyFixedPinDirect(cleaned);
+      if (!isValid) {
+        setLoginError('ভুল পিন! আবার চেষ্টা করুন।');
+        setPin('');
+        setTimeout(() => pinInputRef.current?.focus(), 40);
+        return;
       }
 
-      setAdminToken(String(payload.token));
+      verifiedPinRef.current = cleaned;
+      setIsAdminUnlocked(true);
       handleCloseModal();
       showToast('এডমিন প্যানেলে স্বাগতম!');
-    } catch (error: any) {
-      setLoginError(error.message || 'ভুল পিন! আবার চেষ্টা করুন।');
-      setPin('');
-      setTimeout(() => pinInputRef.current?.focus(), 40);
+      void obtainServerToken(cleaned);
     } finally {
       authSubmittingRef.current = false;
       setIsAuthSubmitting(false);
@@ -158,7 +159,7 @@ export default function App() {
   };
 
   const handlePinUpdate = (nextRaw: string) => {
-    const digitsOnly = normalizeDigits(nextRaw).slice(0, 12);
+    const digitsOnly = normalizePinDigits(nextRaw).slice(0, 12);
     setPin(digitsOnly);
     if (loginError) setLoginError('');
     if (digitsOnly.length === AUTO_SUBMIT_PIN_LENGTH) {
@@ -171,10 +172,18 @@ export default function App() {
     void submitPin(pin);
   };
 
+  const ensureServerToken = async (): Promise<string | null> => {
+    if (adminTokenRef.current) return adminTokenRef.current;
+    if (verifiedPinRef.current) {
+      return obtainServerToken(verifiedPinRef.current);
+    }
+    return null;
+  };
+
   const handleSaveContent = async (dataToSave: AppContent): Promise<boolean> => {
-    const token = adminTokenRef.current;
+    const token = await ensureServerToken();
     if (!token) {
-      showToast('সেভ করার জন্য অনুগ্রহ করে পুনরায় লগইন করুন।', 'error');
+      showToast('সার্ভারে সেভ করা যায়নি। সার্ভার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।', 'error');
       return false;
     }
 
@@ -193,6 +202,7 @@ export default function App() {
 
       if (!response.ok) {
         if (response.status === 401) {
+          adminTokenRef.current = null;
           setAdminToken(null);
         }
         throw new Error(
@@ -223,9 +233,9 @@ export default function App() {
   };
 
   const handleMigrateImages = async (): Promise<AppContent | null> => {
-    const token = adminTokenRef.current;
+    const token = await ensureServerToken();
     if (!token) {
-      showToast('প্রথমে এডমিন লগইন করুন।', 'error');
+      showToast('সার্ভার সংযোগ পাওয়া যায়নি। আবার চেষ্টা করুন।', 'error');
       return null;
     }
 
@@ -266,7 +276,10 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    verifiedPinRef.current = '';
+    adminTokenRef.current = null;
     setAdminToken(null);
+    setIsAdminUnlocked(false);
     showToast('এডমিন প্যানেল থেকে বের হয়েছেন।');
   };
 
@@ -289,10 +302,10 @@ export default function App() {
 
   return (
     <>
-      {adminToken ? (
+      {isAdminUnlocked ? (
         <AdminStudio
           initialContent={content}
-          adminToken={adminToken}
+          adminToken={adminToken || ''}
           darkMode={darkMode}
           onToggleTheme={() => setDarkMode((prev) => !prev)}
           onSave={handleSaveContent}
@@ -313,7 +326,7 @@ export default function App() {
 
       {/* Top Center Toast Feedback (Public site & after logout) */}
       <AnimatePresence>
-        {toast && !adminToken && (
+        {toast && !isAdminUnlocked && (
           <div className="fixed top-4 inset-x-3 z-[120] flex justify-center pointer-events-none">
             <motion.div
               initial={{ opacity: 0, y: -14, scale: 0.96 }}
@@ -342,7 +355,7 @@ export default function App() {
 
       {/* PIN-Only Admin Login Modal */}
       <AnimatePresence>
-        {isAdminModalOpen && !adminToken && (
+        {isAdminModalOpen && !isAdminUnlocked && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0 }}

@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { dbExecute, getStoredContent, saveStoredContent } from './db.ts';
-import type { AppContent } from '../src/defaultContent.ts';
+import { dbExecute, getStoredContent, saveStoredContent } from './db.js';
+import type { AppContent } from '../src/defaultContent.js';
 
 const IMAGEKIT_ROOT_FOLDER = '/Holan_Tower-Download_APPS';
 
