@@ -33,12 +33,16 @@ import {
   Lock,
 } from 'lucide-react';
 
+export const PREVIEW_ITEM_SELECTOR =
+  '[id^="feature-item-"], [id^="screenshot-item-"], [id^="install-step-"], [id^="why-item-"], [id^="faq-item-"], #hero-phone-badge, #hero-card-1, #hero-card-2, #app-details-card, #hero, #features, #screenshots, #install, #details, #faq, #download, #contact';
+
 interface SiteViewProps {
   content: AppContent;
   darkMode: boolean;
   onToggleTheme: () => void;
   onOpenAdmin: () => void;
   isPreview?: boolean;
+  onPreviewSelect?: (targetId: string) => void;
 }
 
 export function SiteView({
@@ -47,6 +51,7 @@ export function SiteView({
   onToggleTheme,
   onOpenAdmin,
   isPreview = false,
+  onPreviewSelect,
 }: SiteViewProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBtn, setShowBtn] = useState(false);
@@ -100,6 +105,22 @@ export function SiteView({
 
   return (
     <div
+      onClickCapture={(e) => {
+        if (!isPreview || !onPreviewSelect) return;
+        const rawTarget = e.target as Node | null;
+        const target =
+          rawTarget instanceof Element
+            ? rawTarget
+            : rawTarget?.parentElement || null;
+        if (!target) return;
+        if (target.closest('a, header button, nav button, #screenshots button')) {
+          return;
+        }
+        const matched = target.closest(PREVIEW_ITEM_SELECTOR);
+        if (matched?.id) {
+          onPreviewSelect(matched.id);
+        }
+      }}
       className={`min-h-screen font-sans transition-colors duration-300 md:overflow-x-clip ${
         darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
       }`}

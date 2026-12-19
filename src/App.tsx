@@ -314,7 +314,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.92, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 20 }}
-              className={`relative w-full max-w-sm p-7 rounded-[2rem] border shadow-2xl ${
+              className={`relative w-full max-w-sm p-7 rounded-[2rem] border shadow-2xl font-admin tabular-nums ${
                 darkMode
                   ? 'bg-slate-900 border-slate-800 text-slate-100'
                   : 'bg-white border-slate-100 text-slate-900'

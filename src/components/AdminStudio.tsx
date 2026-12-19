@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useMemo,
+  useCallback,
   createContext,
   useContext,
   type ChangeEvent,
@@ -58,6 +59,7 @@ import {
   Layers,
   Megaphone,
   LayoutList,
+  ArrowLeftRight,
 } from 'lucide-react';
 
 const StudioThemeContext = createContext<boolean>(false);
@@ -191,6 +193,202 @@ const SECTION_TOP_IDS = new Set([
   'download',
   'contact',
 ]);
+
+const PREVIEW_SECTION_ORDER: Array<{ anchor: string; tab: StudioTab }> = [
+  { anchor: 'hero', tab: 'hero' },
+  { anchor: 'features', tab: 'features' },
+  { anchor: 'screenshots', tab: 'screenshots' },
+  { anchor: 'install', tab: 'install' },
+  { anchor: 'details', tab: 'details' },
+  { anchor: 'faq', tab: 'faq' },
+  { anchor: 'download', tab: 'cta' },
+  { anchor: 'contact', tab: 'footer' },
+];
+
+const PREVIEW_ANCHOR_TO_TAB: Record<string, StudioTab> = {
+  'hero-phone-badge': 'floating',
+  'hero-card-1': 'floating',
+  'hero-card-2': 'floating',
+  hero: 'hero',
+  features: 'features',
+  screenshots: 'screenshots',
+  install: 'install',
+  details: 'details',
+  'app-details-card': 'details',
+  faq: 'faq',
+  download: 'cta',
+  contact: 'footer',
+};
+
+function resolvePreviewIdToTab(id: string): StudioTab | null {
+  if (PREVIEW_ANCHOR_TO_TAB[id]) return PREVIEW_ANCHOR_TO_TAB[id];
+  if (id.startsWith('feature-item-')) return 'features';
+  if (id.startsWith('screenshot-item-')) return 'screenshots';
+  if (id.startsWith('install-step-')) return 'install';
+  if (id.startsWith('why-item-')) return 'details';
+  if (id.startsWith('faq-item-')) return 'faq';
+  return null;
+}
+
+function detectCurrentPreviewTarget(
+  win: Window,
+  doc: Document,
+  currentTab: StudioTab,
+  root?: HTMLElement | null
+): { tab: StudioTab; targetId: string } | null {
+  const scrollEl = root || doc.getElementById('preview-root');
+  const scrollY = Math.max(
+    scrollEl?.scrollTop || 0,
+    win.scrollY || 0,
+    doc.documentElement.scrollTop || 0,
+    doc.body?.scrollTop || 0
+  );
+  const vh =
+    scrollEl?.clientHeight ||
+    win.innerHeight ||
+    doc.documentElement.clientHeight ||
+    640;
+  const vw =
+    scrollEl?.clientWidth ||
+    win.innerWidth ||
+    doc.documentElement.clientWidth ||
+    390;
+  const scrollHeight = Math.max(
+    scrollEl?.scrollHeight || 0,
+    doc.documentElement.scrollHeight || 0,
+    doc.body?.scrollHeight || 0
+  );
+  const maxScroll = Math.max(0, scrollHeight - vh);
+
+  if (maxScroll > 40 && scrollY >= maxScroll - 36) {
+    return { tab: 'footer', targetId: 'contact' };
+  }
+
+  if (scrollY < 32) {
+    if (
+      currentTab === 'general' ||
+      currentTab === 'links' ||
+      currentTab === 'floating'
+    ) {
+      return null;
+    }
+    return { tab: 'hero', targetId: 'hero' };
+  }
+
+  const focusY = vh * 0.45;
+  let activeSection: { anchor: string; tab: StudioTab } | null = null;
+  let maxVisible = -1;
+
+  for (const item of PREVIEW_SECTION_ORDER) {
+    const el = doc.getElementById(item.anchor);
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= focusY && rect.bottom >= focusY) {
+      activeSection = item;
+      break;
+    }
+    const visible = Math.max(
+      0,
+      Math.min(rect.bottom, vh) - Math.max(rect.top, 0)
+    );
+    if (visible > maxVisible) {
+      maxVisible = visible;
+      activeSection = item;
+    }
+  }
+
+  if (!activeSection) {
+    activeSection = PREVIEW_SECTION_ORDER[0];
+  }
+
+  const findClosestVerticalItem = (
+    selector: string,
+    tab: StudioTab
+  ): { tab: StudioTab; targetId: string } | null => {
+    const nodes = Array.from(doc.querySelectorAll<HTMLElement>(selector));
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+
+    for (const node of nodes) {
+      if (!node.id) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= vh) continue;
+      const center = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(center - focusY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestId = node.id;
+      }
+    }
+
+    return bestId ? { tab, targetId: bestId } : null;
+  };
+
+  if (activeSection.tab === 'features') {
+    return (
+      findClosestVerticalItem('[id^="feature-item-"]', 'features') || {
+        tab: 'features',
+        targetId: 'features',
+      }
+    );
+  }
+
+  if (activeSection.tab === 'screenshots') {
+    const sectionEl = doc.getElementById('screenshots');
+    if (sectionEl) {
+      const nodes = Array.from(
+        sectionEl.querySelectorAll<HTMLElement>('[id^="screenshot-item-"]')
+      );
+      const centerX = vw / 2;
+      let bestId: string | null = null;
+      let bestDist = Infinity;
+
+      for (const node of nodes) {
+        if (!node.id) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.right <= 0 || rect.left >= vw) continue;
+        const itemCenterX = (rect.left + rect.right) / 2;
+        const dist = Math.abs(itemCenterX - centerX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestId = node.id;
+        }
+      }
+
+      if (bestId) return { tab: 'screenshots', targetId: bestId };
+    }
+    return { tab: 'screenshots', targetId: 'screenshots' };
+  }
+
+  if (activeSection.tab === 'install') {
+    return (
+      findClosestVerticalItem('[id^="install-step-"]', 'install') || {
+        tab: 'install',
+        targetId: 'install',
+      }
+    );
+  }
+
+  if (activeSection.tab === 'details') {
+    return (
+      findClosestVerticalItem(
+        '#app-details-card, [id^="why-item-"]',
+        'details'
+      ) || { tab: 'details', targetId: 'details' }
+    );
+  }
+
+  if (activeSection.tab === 'faq') {
+    return (
+      findClosestVerticalItem('[id^="faq-item-"]', 'faq') || {
+        tab: 'faq',
+        targetId: 'faq',
+      }
+    );
+  }
+
+  return { tab: activeSection.tab, targetId: activeSection.anchor };
+}
 
 async function uploadImageToServer(
   file: File,
@@ -488,10 +686,21 @@ interface PreviewFrameProps {
   children: ReactNode;
   className?: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
+  onMountReady?: (doc: Document, root: HTMLElement) => void;
 }
 
-function PreviewFrame({ children, className, frameRef }: PreviewFrameProps) {
+function PreviewFrame({
+  children,
+  className,
+  frameRef,
+  onMountReady,
+}: PreviewFrameProps) {
   const [mountNode, setMountNode] = useState<HTMLElement | null>(null);
+  const onMountReadyRef = useRef(onMountReady);
+
+  useEffect(() => {
+    onMountReadyRef.current = onMountReady;
+  }, [onMountReady]);
 
   useEffect(() => {
     const iframe = frameRef.current;
@@ -517,9 +726,56 @@ function PreviewFrame({ children, className, frameRef }: PreviewFrameProps) {
 
       const scrollFix = doc.createElement('style');
       scrollFix.textContent = `
-        html, body { margin: 0; padding: 0; min-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
+        html, body {
+          margin: 0;
+          padding: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+        }
+        #preview-root {
+          width: 100%;
+          height: 100%;
+          overflow-y: auto;
+          overflow-x: hidden;
+          -webkit-overflow-scrolling: touch;
+          scroll-behavior: smooth;
+        }
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .studio-highlight-target {
+          outline: 2.5px solid #10b981 !important;
+          outline-offset: 4px !important;
+          border-radius: 1.25rem !important;
+          box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.22), 0 14px 28px -8px rgba(16, 185, 129, 0.28) !important;
+          transition: outline-color 0.2s ease, box-shadow 0.25s ease !important;
+          position: relative;
+          z-index: 6;
+        }
+        body.studio-sync-active [id^="feature-item-"],
+        body.studio-sync-active [id^="screenshot-item-"],
+        body.studio-sync-active [id^="install-step-"],
+        body.studio-sync-active [id^="why-item-"],
+        body.studio-sync-active [id^="faq-item-"],
+        body.studio-sync-active #hero-phone-badge,
+        body.studio-sync-active #hero-card-1,
+        body.studio-sync-active #hero-card-2,
+        body.studio-sync-active #app-details-card {
+          cursor: pointer;
+        }
+        body.studio-sync-active [id^="feature-item-"]:not(.studio-highlight-target):hover,
+        body.studio-sync-active [id^="screenshot-item-"]:not(.studio-highlight-target):hover,
+        body.studio-sync-active [id^="install-step-"]:not(.studio-highlight-target):hover,
+        body.studio-sync-active [id^="why-item-"]:not(.studio-highlight-target):hover,
+        body.studio-sync-active [id^="faq-item-"]:not(.studio-highlight-target):hover,
+        body.studio-sync-active #hero-phone-badge:not(.studio-highlight-target):hover,
+        body.studio-sync-active #hero-card-1:not(.studio-highlight-target):hover,
+        body.studio-sync-active #hero-card-2:not(.studio-highlight-target):hover,
+        body.studio-sync-active #app-details-card:not(.studio-highlight-target):hover {
+          outline: 1.5px dashed rgba(16, 185, 129, 0.65);
+          outline-offset: 3px;
+          border-radius: 1.25rem;
+        }
       `;
       doc.head.appendChild(scrollFix);
 
@@ -531,6 +787,7 @@ function PreviewFrame({ children, className, frameRef }: PreviewFrameProps) {
         doc.body.appendChild(root);
       }
       setMountNode(root);
+      onMountReadyRef.current?.(doc, root);
     };
 
     const handleLoad = () => syncHeadAndMount();
@@ -602,23 +859,336 @@ export function AdminStudio({
   const [isAddingScreenshot, setIsAddingScreenshot] = useState(false);
   const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
   const [openIconPickerIdx, setOpenIconPickerIdx] = useState<number | null>(null);
+  const [isPreviewSyncEnabled, setIsPreviewSyncEnabled] = useState(true);
+  const [previewReadyTick, setPreviewReadyTick] = useState(0);
+  const [activeHighlightTarget, setActiveHighlightTarget] = useState<string | null>(
+    null
+  );
 
   const newScreenshotInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Partial<Record<StudioTab, HTMLElement | null>>>({});
+  const itemRefs = useRef<Record<string, HTMLElement | null>>({});
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const previewDocRef = useRef<Document | null>(null);
+  const previewRootRef = useRef<HTMLElement | null>(null);
   const previewScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editorSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const programmaticScrollUntilRef = useRef<number>(0);
+  const previewProgrammaticScrollUntilRef = useRef<number>(0);
   const lastPreviewTargetRef = useRef<string>('top');
+  const pendingEditorSyncRef = useRef<{ tab: StudioTab; targetId: string } | null>(
+    null
+  );
+  const pinnedSelectionRef = useRef<{
+    tab: StudioTab;
+    targetId: string;
+    scrollY: number;
+    pinnedAt: number;
+  } | null>(null);
+  const isPreviewSyncEnabledRef = useRef(isPreviewSyncEnabled);
+  const activeTabRef = useRef(activeTab);
+  const categoryViewModeRef = useRef(categoryViewMode);
+  const mobilePaneRef = useRef(mobilePane);
 
   const isDark = darkMode;
 
   useEffect(() => {
+    isPreviewSyncEnabledRef.current = isPreviewSyncEnabled;
+  }, [isPreviewSyncEnabled]);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    categoryViewModeRef.current = categoryViewMode;
+  }, [categoryViewMode]);
+
+  useEffect(() => {
+    mobilePaneRef.current = mobilePane;
+  }, [mobilePane]);
+
+  const handlePreviewMountReady = useCallback((doc: Document, root: HTMLElement) => {
+    previewDocRef.current = doc;
+    previewRootRef.current = root;
+    setPreviewReadyTick((t) => t + 1);
+  }, []);
+
+  const getPreviewScrollTop = useCallback(() => {
+    const doc = previewDocRef.current || previewIframeRef.current?.contentDocument;
+    const win = doc?.defaultView || previewIframeRef.current?.contentWindow;
+    const root = previewRootRef.current || doc?.getElementById('preview-root');
+    return Math.max(
+      root?.scrollTop || 0,
+      win?.scrollY || 0,
+      doc?.documentElement?.scrollTop || 0,
+      doc?.body?.scrollTop || 0
+    );
+  }, []);
+
+  useEffect(() => {
     return () => {
       if (previewScrollTimerRef.current) clearTimeout(previewScrollTimerRef.current);
+      if (editorSyncTimerRef.current) clearTimeout(editorSyncTimerRef.current);
     };
   }, []);
+
+  const applyPreviewHighlight = useCallback(
+    (targetId: string | null) => {
+      const doc = previewDocRef.current || previewIframeRef.current?.contentDocument;
+      if (!doc) return;
+
+      doc.body?.classList.toggle(
+        'studio-sync-active',
+        isPreviewSyncEnabledRef.current
+      );
+
+      doc.querySelectorAll('.studio-highlight-target').forEach((el) => {
+        el.classList.remove('studio-highlight-target');
+      });
+
+      if (!targetId || targetId === 'top') {
+        return;
+      }
+
+      const el = doc.getElementById(targetId);
+      if (el) {
+        el.classList.add('studio-highlight-target');
+      }
+    },
+    []
+  );
+
+  // Keep preview highlight in sync when target, toggle state, iframe mount, or draft items update
+  useEffect(() => {
+    const id = setTimeout(() => {
+      applyPreviewHighlight(activeHighlightTarget);
+    }, 30);
+    return () => clearTimeout(id);
+  }, [
+    activeHighlightTarget,
+    isPreviewSyncEnabled,
+    previewReadyTick,
+    draft,
+    applyPreviewHighlight,
+  ]);
+
+  const scrollEditorDomToTarget = useCallback(
+    (tabId: StudioTab, targetId: string) => {
+      programmaticScrollUntilRef.current = Date.now() + 1800;
+      const isItem = !SECTION_TOP_IDS.has(targetId);
+
+      const performScroll = (behavior: ScrollBehavior, allowFallback: boolean) => {
+        const container = editorScrollRef.current;
+        if (!container) return false;
+        const containerRect = container.getBoundingClientRect();
+        if (containerRect.height === 0) return false;
+
+        const targetEl = isItem
+          ? itemRefs.current[targetId]
+          : sectionRefs.current[tabId];
+        if (!targetEl) {
+          if (!allowFallback) return false;
+          if (categoryViewModeRef.current === 'single') {
+            container.scrollTo({ top: 0, behavior });
+            return true;
+          }
+          const fallbackEl = sectionRefs.current[tabId];
+          if (!fallbackEl) return false;
+          const fbTop =
+            fallbackEl.getBoundingClientRect().top -
+            containerRect.top +
+            container.scrollTop;
+          container.scrollTo({ top: Math.max(0, fbTop - 12), behavior });
+          return true;
+        }
+
+        const targetRect = targetEl.getBoundingClientRect();
+        const rawTop = targetRect.top - containerRect.top + container.scrollTop;
+        const desiredTop = isItem
+          ? Math.max(
+              0,
+              rawTop -
+                Math.max(16, (container.clientHeight - targetRect.height) / 2)
+            )
+          : Math.max(0, rawTop - 12);
+
+        container.scrollTo({ top: desiredTop, behavior });
+        return true;
+      };
+
+      setActiveHighlightTarget(targetId);
+
+      let attempts = 0;
+      const tryScroll = () => {
+        attempts += 1;
+        const isLastTry = attempts >= 5;
+        const done = performScroll(
+          attempts === 1 ? 'smooth' : 'auto',
+          isLastTry
+        );
+        if (!done && !isLastTry) {
+          setTimeout(tryScroll, 85);
+        }
+      };
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          tryScroll();
+        });
+      });
+      // Re-center once after layout/images settle so exact step lands dead-center
+      setTimeout(() => {
+        if (lastPreviewTargetRef.current === targetId) {
+          performScroll('smooth', true);
+        }
+      }, 320);
+    },
+    []
+  );
+
+  const syncEditorToTarget = useCallback(
+    (tabId: StudioTab, targetId: string, pin = false) => {
+      programmaticScrollUntilRef.current = Date.now() + 1800;
+      activeTabRef.current = tabId;
+      lastPreviewTargetRef.current = targetId;
+      setActiveTab(tabId);
+      setActiveHighlightTarget(targetId);
+      applyPreviewHighlight(targetId);
+      setOpenIconPickerIdx(null);
+
+      if (pin) {
+        previewProgrammaticScrollUntilRef.current = Date.now() + 700;
+        if (editorSyncTimerRef.current) {
+          clearTimeout(editorSyncTimerRef.current);
+          editorSyncTimerRef.current = null;
+        }
+        pinnedSelectionRef.current = {
+          tab: tabId,
+          targetId,
+          scrollY: getPreviewScrollTop(),
+          pinnedAt: Date.now(),
+        };
+      }
+
+      const isDesktop =
+        typeof window !== 'undefined' && window.innerWidth >= 1024;
+      if (!isDesktop && mobilePaneRef.current !== 'editor') {
+        pendingEditorSyncRef.current = { tab: tabId, targetId };
+        return;
+      }
+
+      pendingEditorSyncRef.current = null;
+      setTimeout(() => {
+        scrollEditorDomToTarget(tabId, targetId);
+      }, 60);
+    },
+    [scrollEditorDomToTarget, applyPreviewHighlight, getPreviewScrollTop]
+  );
+
+  const handlePreviewSelectTarget = useCallback(
+    (targetId: string) => {
+      if (!isPreviewSyncEnabledRef.current) return;
+      const mappedTab = resolvePreviewIdToTab(targetId);
+      if (!mappedTab) return;
+      if (editorSyncTimerRef.current) {
+        clearTimeout(editorSyncTimerRef.current);
+        editorSyncTimerRef.current = null;
+      }
+      syncEditorToTarget(mappedTab, targetId, true);
+    },
+    [syncEditorToTarget]
+  );
+
+  useEffect(() => {
+    const doc = previewDocRef.current || previewIframeRef.current?.contentDocument;
+    const win = doc?.defaultView || previewIframeRef.current?.contentWindow;
+    const root = previewRootRef.current || doc?.getElementById('preview-root');
+    if (!win || !doc) return;
+
+    const handlePreviewScroll = () => {
+      if (!isPreviewSyncEnabledRef.current) return;
+      if (Date.now() < previewProgrammaticScrollUntilRef.current) return;
+
+      if (editorSyncTimerRef.current) clearTimeout(editorSyncTimerRef.current);
+      editorSyncTimerRef.current = setTimeout(() => {
+        if (!isPreviewSyncEnabledRef.current) return;
+        if (Date.now() < previewProgrammaticScrollUntilRef.current) return;
+
+        // If the user explicitly clicked a step/card to highlight it, keep it pinned until they scroll well away
+        const pinned = pinnedSelectionRef.current;
+        if (pinned) {
+          const currentScrollY = getPreviewScrollTop();
+          if (
+            Date.now() - pinned.pinnedAt < 800 ||
+            Math.abs(currentScrollY - pinned.scrollY) < 240
+          ) {
+            return;
+          }
+          pinnedSelectionRef.current = null;
+        }
+
+        const detected = detectCurrentPreviewTarget(
+          win,
+          doc,
+          activeTabRef.current,
+          root
+        );
+        if (!detected) return;
+
+        if (
+          detected.tab !== activeTabRef.current ||
+          detected.targetId !== lastPreviewTargetRef.current
+        ) {
+          syncEditorToTarget(detected.tab, detected.targetId, false);
+        }
+      }, 95);
+    };
+
+    root?.addEventListener('scroll', handlePreviewScroll, { passive: true });
+    win.addEventListener('scroll', handlePreviewScroll, { passive: true });
+    doc.addEventListener('scroll', handlePreviewScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      root?.removeEventListener('scroll', handlePreviewScroll);
+      win.removeEventListener('scroll', handlePreviewScroll);
+      doc.removeEventListener('scroll', handlePreviewScroll, true);
+    };
+  }, [previewReadyTick, syncEditorToTarget, getPreviewScrollTop]);
+
+  const handleTogglePreviewSync = () => {
+    const next = !isPreviewSyncEnabled;
+    if (!next) {
+      pendingEditorSyncRef.current = null;
+      pinnedSelectionRef.current = null;
+      if (editorSyncTimerRef.current) {
+        clearTimeout(editorSyncTimerRef.current);
+      }
+    } else if (previewScrollTimerRef.current) {
+      clearTimeout(previewScrollTimerRef.current);
+    }
+    setIsPreviewSyncEnabled(next);
+    onToast(
+      next
+        ? 'সিঙ্ক অন — প্রিভিউ থেকে এডিটরে যাবে (এডিটরে নিচে গেলেও প্রিভিউ নড়বে না)।'
+        : 'সিঙ্ক অফ — এডিটরে যে অংশে যাবেন প্রিভিউ সেই অংশেই যাবে।'
+    );
+  };
+
+  const setItemRef = (id: string) => (el: HTMLElement | null) => {
+    itemRefs.current[id] = el;
+  };
+
+  const itemHighlightClass = (id: string) =>
+    activeHighlightTarget === id
+      ? isDark
+        ? 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-950/35 shadow-lg shadow-emerald-500/20 transition-all duration-200'
+        : 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/80 shadow-lg shadow-emerald-500/20 transition-all duration-200'
+      : '';
 
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== savedSnapshot,
@@ -670,17 +1240,23 @@ export function AdminStudio({
     delayMs = 50,
     force = false
   ) => {
+    // When Live Preview Sync is ON, only Preview controls Editor — never let Editor scroll Preview
+    if (isPreviewSyncEnabledRef.current) return;
+
     if (!force && lastPreviewTargetRef.current === targetId) return;
     lastPreviewTargetRef.current = targetId;
 
     if (previewScrollTimerRef.current) clearTimeout(previewScrollTimerRef.current);
     previewScrollTimerRef.current = setTimeout(() => {
-      const iframe = previewIframeRef.current;
-      const win = iframe?.contentWindow;
-      const doc = iframe?.contentDocument;
+      if (isPreviewSyncEnabledRef.current) return;
+      const doc = previewDocRef.current || previewIframeRef.current?.contentDocument;
+      const win = doc?.defaultView || previewIframeRef.current?.contentWindow;
+      const root = previewRootRef.current || doc?.getElementById('preview-root');
       if (!win || !doc) return;
 
+      previewProgrammaticScrollUntilRef.current = Date.now() + 750;
       if (targetId === 'top') {
+        root?.scrollTo({ top: 0, behavior: 'smooth' });
         win.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -707,17 +1283,27 @@ export function AdminStudio({
     targetId: string
   ) => {
     e.stopPropagation();
+    pinnedSelectionRef.current = null;
     if (activeTab !== tabId) {
       setActiveTab(tabId);
     }
-    scrollPreviewToTarget(targetId, 40, false);
+    setActiveHighlightTarget(targetId);
+    applyPreviewHighlight(targetId);
+    if (!isPreviewSyncEnabledRef.current) {
+      scrollPreviewToTarget(targetId, 40, false);
+    }
   };
 
   const handleSectionFocus = (tabId: StudioTab) => {
+    pinnedSelectionRef.current = null;
     const anchor = SECTION_ANCHORS[tabId];
+    setActiveHighlightTarget(anchor);
+    applyPreviewHighlight(anchor);
     if (activeTab !== tabId || lastPreviewTargetRef.current !== anchor) {
       setActiveTab(tabId);
-      scrollPreviewToTarget(anchor, 40, false);
+      if (!isPreviewSyncEnabledRef.current) {
+        scrollPreviewToTarget(anchor, 40, false);
+      }
     }
   };
 
@@ -785,25 +1371,52 @@ export function AdminStudio({
     categoryViewMode === 'all' || activeTab === id;
 
   const sectionCardClass = (id: StudioTab) => {
-    if (categoryViewMode !== 'all') return 'space-y-3.5';
-    const isActive = activeTab === id;
+    const anchor = SECTION_ANCHORS[id];
+    const hasSpecificChildHighlighted = Boolean(
+      activeHighlightTarget &&
+        !SECTION_TOP_IDS.has(activeHighlightTarget) &&
+        resolvePreviewIdToTab(activeHighlightTarget) === id
+    );
+    const isHighlighted =
+      !hasSpecificChildHighlighted && activeHighlightTarget === anchor;
+
+    if (categoryViewMode !== 'all') {
+      return `space-y-3.5 rounded-2xl ${
+        isHighlighted ? 'ring-2 ring-emerald-500/70 p-2 -m-2 transition-all' : ''
+      }`;
+    }
+    const isActive =
+      !hasSpecificChildHighlighted && (activeTab === id || isHighlighted);
     if (isDark) {
       return `scroll-mt-3 rounded-2xl border p-3.5 transition-all ${
-        isActive
-          ? 'bg-slate-950/65 border-emerald-500/45 shadow-lg shadow-emerald-950/20'
-          : 'bg-slate-950/35 border-slate-800/80'
+        isHighlighted
+          ? 'bg-slate-950/75 border-emerald-500 ring-2 ring-emerald-500/80 shadow-lg shadow-emerald-500/15'
+          : isActive
+            ? 'bg-slate-950/65 border-emerald-500/45 shadow-lg shadow-emerald-950/20'
+            : 'bg-slate-950/35 border-slate-800/80'
       }`;
     }
     return `scroll-mt-3 rounded-2xl border p-3.5 transition-all ${
-      isActive
-        ? 'bg-white border-emerald-500/50 shadow-md shadow-emerald-500/10'
-        : 'bg-white/80 border-slate-200'
+      isHighlighted
+        ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/80 shadow-lg shadow-emerald-500/15'
+        : isActive
+          ? 'bg-white border-emerald-500/50 shadow-md shadow-emerald-500/10'
+          : 'bg-white/80 border-slate-200'
     }`;
   };
 
   const subCardClass = isDark
     ? 'scroll-mt-3 rounded-2xl bg-slate-950/60 border border-slate-800 p-3 space-y-2.5'
     : 'scroll-mt-3 rounded-2xl bg-slate-50/90 border border-slate-200 p-3 space-y-2.5';
+
+  const getSubCardClass = (id: string) => {
+    if (activeHighlightTarget === id) {
+      return isDark
+        ? 'scroll-mt-3 rounded-2xl bg-emerald-950/40 border-2 border-emerald-500 ring-2 ring-emerald-500/40 shadow-lg shadow-emerald-500/20 p-3 space-y-2.5 transition-all duration-200'
+        : 'scroll-mt-3 rounded-2xl bg-emerald-50/90 border-2 border-emerald-500 ring-2 ring-emerald-500/30 shadow-lg shadow-emerald-500/15 p-3 space-y-2.5 transition-all duration-200';
+    }
+    return subCardClass;
+  };
 
   const sectionHeaderBorder = isDark
     ? 'pb-2 border-b border-slate-800'
@@ -948,7 +1561,7 @@ export function AdminStudio({
   return (
     <StudioThemeContext.Provider value={isDark}>
       <div
-        className={`h-screen w-screen overflow-hidden flex flex-col font-sans transition-colors duration-200 ${
+        className={`h-screen w-screen overflow-hidden flex flex-col font-admin tabular-nums transition-colors duration-200 ${
           isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
         }`}
       >
@@ -1564,10 +2177,11 @@ export function AdminStudio({
                     </div>
 
                     <div
+                      ref={setItemRef('hero-phone-badge')}
                       onFocusCapture={(e) =>
                         handleItemFocus(e, 'floating', 'hero-phone-badge')
                       }
-                      className={subCardClass}
+                      className={getSubCardClass('hero-phone-badge')}
                     >
                       <p
                         className={`text-xs font-bold ${
@@ -1589,10 +2203,11 @@ export function AdminStudio({
                     </div>
 
                     <div
+                      ref={setItemRef('hero-card-1')}
                       onFocusCapture={(e) =>
                         handleItemFocus(e, 'floating', 'hero-card-1')
                       }
-                      className={subCardClass}
+                      className={getSubCardClass('hero-card-1')}
                     >
                       <p
                         className={`text-xs font-bold ${
@@ -1616,10 +2231,11 @@ export function AdminStudio({
                     </div>
 
                     <div
+                      ref={setItemRef('hero-card-2')}
                       onFocusCapture={(e) =>
                         handleItemFocus(e, 'floating', 'hero-card-2')
                       }
-                      className={subCardClass}
+                      className={getSubCardClass('hero-card-2')}
                     >
                       <p
                         className={`text-xs font-bold ${
@@ -1715,10 +2331,11 @@ export function AdminStudio({
                       {draft.features.map((feat, idx) => (
                         <div
                           key={idx}
+                          ref={setItemRef(`feature-item-${idx}`)}
                           onFocusCapture={(e) =>
                             handleItemFocus(e, 'features', `feature-item-${idx}`)
                           }
-                          className={subCardClass}
+                          className={getSubCardClass(`feature-item-${idx}`)}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <button
@@ -1928,10 +2545,11 @@ export function AdminStudio({
                       {draft.interfaceImages.map((imgUrl, idx) => (
                         <div
                           key={idx}
+                          ref={setItemRef(`screenshot-item-${idx}`)}
                           onFocusCapture={(e) =>
                             handleItemFocus(e, 'screenshots', `screenshot-item-${idx}`)
                           }
-                          className={subCardClass}
+                          className={getSubCardClass(`screenshot-item-${idx}`)}
                         >
                           <div className="flex items-center justify-between">
                             <span
@@ -2083,10 +2701,11 @@ export function AdminStudio({
                       {draft.installSteps.map((stepItem, idx) => (
                         <div
                           key={idx}
+                          ref={setItemRef(`install-step-${idx}`)}
                           onFocusCapture={(e) =>
                             handleItemFocus(e, 'install', `install-step-${idx}`)
                           }
-                          className={subCardClass}
+                          className={getSubCardClass(`install-step-${idx}`)}
                         >
                           <div className="flex items-center justify-between">
                             <span
@@ -2186,10 +2805,11 @@ export function AdminStudio({
                 >
                   <div className="space-y-4">
                     <div
+                      ref={setItemRef('app-details-card')}
                       onFocusCapture={(e) =>
                         handleItemFocus(e, 'details', 'app-details-card')
                       }
-                      className="space-y-3"
+                      className={`scroll-mt-3 space-y-3 rounded-2xl ${itemHighlightClass('app-details-card')}`}
                     >
                       <div className={sectionHeaderBorder}>
                         <h2 className={sectionHeadingText}>অ্যাপের বিস্তারিত তথ্য</h2>
@@ -2297,10 +2917,11 @@ export function AdminStudio({
                         {whyList.map((point, idx) => (
                           <div
                             key={idx}
+                            ref={setItemRef(`why-item-${idx}`)}
                             onFocusCapture={(e) =>
                               handleItemFocus(e, 'details', `why-item-${idx}`)
                             }
-                            className="flex items-center gap-1.5"
+                            className={`scroll-mt-3 flex items-center gap-1.5 rounded-xl ${itemHighlightClass(`why-item-${idx}`)}`}
                           >
                             <input
                               type="text"
@@ -2415,10 +3036,11 @@ export function AdminStudio({
                       {draft.faqs.map((faq, idx) => (
                         <div
                           key={idx}
+                          ref={setItemRef(`faq-item-${idx}`)}
                           onFocusCapture={(e) =>
                             handleItemFocus(e, 'faq', `faq-item-${idx}`)
                           }
-                          className={subCardClass}
+                          className={getSubCardClass(`faq-item-${idx}`)}
                         >
                           <div className="flex items-center justify-between">
                             <span
@@ -2627,7 +3249,7 @@ export function AdminStudio({
               }`}
             >
               <div
-                className={`flex items-center gap-1.5 text-xs font-semibold ${
+                className={`flex items-center gap-1.5 text-xs font-semibold shrink-0 ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}
               >
@@ -2697,17 +3319,42 @@ export function AdminStudio({
 
               <button
                 type="button"
-                onClick={onToggleTheme}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-all ${secondaryBtnClass}`}
-                title="থিম পরিবর্তন করুন"
+                onClick={handleTogglePreviewSync}
+                aria-pressed={isPreviewSyncEnabled}
+                title={
+                  isPreviewSyncEnabled
+                    ? 'সিঙ্ক অন: প্রিভিউ → এডিটর (এডিটর স্ক্রল করলে প্রিভিউ নড়বে না)'
+                    : 'সিঙ্ক অফ: এডিটর → প্রিভিউ (এডিটর স্ক্রল করলে প্রিভিউ সেই অংশে যাবে)'
+                }
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] sm:text-[11px] font-bold transition-all shrink-0 ${
+                  isPreviewSyncEnabled
+                    ? isDark
+                      ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300 hover:bg-emerald-600/30'
+                      : 'bg-emerald-50 border-emerald-400 text-emerald-700 hover:bg-emerald-100/80'
+                    : isDark
+                      ? 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-slate-200'
+                      : 'bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-800'
+                }`}
               >
-                {isDark ? (
-                  <Sun size={12} className="text-yellow-400" />
-                ) : (
-                  <Moon size={12} className="text-slate-600" />
-                )}
-                <span className="hidden sm:inline">
-                  {isDark ? 'লাইট' : 'ডার্ক'}
+                <ArrowLeftRight size={11} />
+                <span className="hidden sm:inline">সিঙ্ক</span>
+                <span
+                  className={`inline-flex items-center gap-1 ${
+                    isPreviewSyncEnabled
+                      ? isDark
+                        ? 'text-emerald-300'
+                        : 'text-emerald-700'
+                      : isDark
+                        ? 'text-slate-400'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isPreviewSyncEnabled ? 'bg-emerald-500' : 'bg-slate-400'
+                    }`}
+                  />
+                  {isPreviewSyncEnabled ? 'অন' : 'অফ'}
                 </span>
               </button>
             </div>
@@ -2746,19 +3393,20 @@ export function AdminStudio({
               </AnimatePresence>
 
               <div
-                className={`flex-1 min-h-0 overflow-auto p-2.5 sm:p-4 flex justify-center [background-size:20px_20px] ${
+                className={`flex-1 min-h-0 overflow-hidden p-2 sm:p-4 flex justify-center [background-size:20px_20px] ${
                   isDark
                     ? 'bg-[radial-gradient(#1e293b_1px,transparent_1px)]'
                     : 'bg-[radial-gradient(#cbd5e1_1px,transparent_1px)]'
                 }`}
               >
               <div
-                className={`${viewportWidthClass} h-full min-h-[540px] overflow-hidden transition-all duration-300 ${
+                className={`${viewportWidthClass} h-full min-h-0 overflow-hidden transition-all duration-300 ${
                   isDark ? 'bg-slate-900' : 'bg-white'
                 }`}
               >
                 <PreviewFrame
                   frameRef={previewIframeRef}
+                  onMountReady={handlePreviewMountReady}
                   className={`w-full h-full border-0 ${
                     isDark ? 'bg-slate-950' : 'bg-white'
                   }`}
@@ -2769,6 +3417,7 @@ export function AdminStudio({
                     onToggleTheme={onToggleTheme}
                     onOpenAdmin={() => {}}
                     isPreview
+                    onPreviewSelect={handlePreviewSelectTarget}
                   />
                 </PreviewFrame>
                 </div>
@@ -2795,7 +3444,52 @@ export function AdminStudio({
           >
             <button
               type="button"
-              onClick={() => setMobilePane('editor')}
+              onClick={() => {
+                setMobilePane('editor');
+                if (!isPreviewSyncEnabledRef.current) return;
+
+                // Prioritize an explicitly clicked/highlighted item in Live Preview
+                const pinned = pinnedSelectionRef.current;
+                let syncTarget: { tab: StudioTab; targetId: string } | null =
+                  pinned
+                    ? { tab: pinned.tab, targetId: pinned.targetId }
+                    : pendingEditorSyncRef.current;
+
+                if (!syncTarget) {
+                  const doc =
+                    previewDocRef.current ||
+                    previewIframeRef.current?.contentDocument;
+                  const win =
+                    doc?.defaultView || previewIframeRef.current?.contentWindow;
+                  const root =
+                    previewRootRef.current || doc?.getElementById('preview-root');
+                  if (win && doc) {
+                    const live = detectCurrentPreviewTarget(
+                      win,
+                      doc,
+                      activeTabRef.current,
+                      root
+                    );
+                    if (live) {
+                      syncTarget = live;
+                    }
+                  }
+                }
+                pendingEditorSyncRef.current = null;
+
+                if (syncTarget) {
+                  programmaticScrollUntilRef.current = Date.now() + 1800;
+                  activeTabRef.current = syncTarget.tab;
+                  lastPreviewTargetRef.current = syncTarget.targetId;
+                  setActiveTab(syncTarget.tab);
+                  setActiveHighlightTarget(syncTarget.targetId);
+                  setOpenIconPickerIdx(null);
+                  const chosen = syncTarget;
+                  setTimeout(() => {
+                    scrollEditorDomToTarget(chosen.tab, chosen.targetId);
+                  }, 120);
+                }
+              }}
               className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 mobilePane === 'editor'
                   ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
@@ -2811,11 +3505,14 @@ export function AdminStudio({
               type="button"
               onClick={() => {
                 setMobilePane('preview');
-                scrollPreviewToTarget(
-                  lastPreviewTargetRef.current || SECTION_ANCHORS[activeTab],
-                  90,
-                  true
-                );
+                const targetToShow =
+                  activeHighlightTarget ||
+                  lastPreviewTargetRef.current ||
+                  SECTION_ANCHORS[activeTab];
+                if (!isPreviewSyncEnabledRef.current) {
+                  scrollPreviewToTarget(targetToShow, 90, true);
+                  setTimeout(() => applyPreviewHighlight(targetToShow), 110);
+                }
               }}
               className={`flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 mobilePane === 'preview'
