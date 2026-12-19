@@ -25,6 +25,7 @@ import {
   inferImageCategory,
   renderFeatureIcon,
 } from '../lib/media';
+import { fetchApiJson, formatFriendlyApiError } from '../lib/http';
 import {
   Building2,
   Sparkles,
@@ -403,7 +404,10 @@ async function uploadImageToServer(
     reader.readAsDataURL(file);
   });
 
-  const response = await fetch('/api/images/upload', {
+  const { response, data: payload, rawText } = await fetchApiJson<{
+    url?: string;
+    error?: string;
+  }>('/api/images/upload', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -417,9 +421,15 @@ async function uploadImageToServer(
     }),
   });
 
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.url) {
-    throw new Error(payload.error || 'ImageKit আপলোড ব্যর্থ হয়েছে');
+  if (!response.ok || !payload?.url) {
+    throw new Error(
+      formatFriendlyApiError(
+        response.status,
+        payload?.error,
+        rawText,
+        'ImageKit আপলোড ব্যর্থ হয়েছে'
+      )
+    );
   }
   return String(payload.url);
 }
@@ -797,6 +807,7 @@ function PreviewFrame({
       syncHeadAndMount();
     }
 
+    const seenHrefs = new Set<string>();
     const observer = new MutationObserver((mutations) => {
       const doc = iframe.contentDocument;
       if (!doc) return;
@@ -808,6 +819,11 @@ function PreviewFrame({
               (node.tagName === 'LINK' &&
                 node.getAttribute('rel') === 'stylesheet'))
           ) {
+            const href = node.getAttribute('href');
+            if (href) {
+              if (seenHrefs.has(href)) return;
+              seenHrefs.add(href);
+            }
             doc.head.appendChild(node.cloneNode(true));
           }
         });

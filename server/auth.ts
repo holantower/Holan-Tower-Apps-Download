@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { dbExecute } from './db.ts';
 
-const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+const FIXED_PIN_SALT = 'holan-tower-pin-salt-v1';
+const FIXED_PIN_HASH =
+  'b5694c36629d9c1c7571dec8fe478862a82cf2e61ff92a0b8c15ca5036a1ddfe7585fde11e930cbac0baf82fd3cf68a47b502f1aafbad03feddd0c7dfd912d34';
 
 function normalizeEnvSecret(raw?: string): string {
   const cleaned = (raw || '')
@@ -11,34 +12,23 @@ function normalizeEnvSecret(raw?: string): string {
   return cleaned.replace(/^(['"])(.*)\1$/, '$2').trim();
 }
 
-export function hasEnvPasscode(): boolean {
-  return getEnvPasscode().length > 0;
-}
-
-function getEnvPasscode(): string {
-  return (
-    normalizeEnvSecret(process.env.ADMIN_PASSCODE) ||
-    normalizeEnvSecret(process.env.ADMIN_PIN) ||
-    normalizeEnvSecret(process.env.PASSCODE)
-  );
-}
-
 function getSessionSecret(): string {
   const configured = normalizeEnvSecret(process.env.SESSION_SECRET);
   if (configured) return configured;
 
   const stableSeed = [
-    getEnvPasscode(),
+    FIXED_PIN_HASH,
     normalizeEnvSecret(process.env.TURSO_AUTH_TOKEN),
     normalizeEnvSecret(process.env.IMAGEKIT_PRIVATE_KEY),
+    normalizeEnvSecret(process.env.VERCEL_PROJECT_ID),
   ]
     .filter(Boolean)
     .join(':');
 
-  if (stableSeed) {
-    return crypto.createHash('sha256').update(`holan-session:${stableSeed}`).digest('hex');
-  }
-  return EPHEMERAL_SESSION_SECRET;
+  return crypto
+    .createHash('sha256')
+    .update(`holan-session:${stableSeed}`)
+    .digest('hex');
 }
 
 function normalizePinDigits(raw: string): string {
@@ -105,14 +95,24 @@ export function verifyToken(token: string): AdminTokenPayload | null {
     return null;
   }
 
-  if (expectedSig.length !== providedSig.length || !crypto.timingSafeEqual(expectedSig, providedSig)) {
+  if (
+    expectedSig.length !== providedSig.length ||
+    !crypto.timingSafeEqual(expectedSig, providedSig)
+  ) {
     return null;
   }
 
   try {
-    const payload = JSON.parse(base64UrlDecode(payloadPart).toString('utf8')) as AdminTokenPayload;
+    const payload = JSON.parse(
+      base64UrlDecode(payloadPart).toString('utf8')
+    ) as AdminTokenPayload;
     const now = Math.floor(Date.now() / 1000);
-    if (!payload.sub || payload.role !== 'admin' || typeof payload.exp !== 'number' || payload.exp < now) {
+    if (
+      !payload.sub ||
+      payload.role !== 'admin' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp < now
+    ) {
       return null;
     }
     return payload;
@@ -121,116 +121,51 @@ export function verifyToken(token: string): AdminTokenPayload | null {
   }
 }
 
-function constantTimeStringMatch(a: string, b: string): boolean {
-  const hashA = crypto.createHash('sha256').update(a).digest();
-  const hashB = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(hashA, hashB);
+export async function getAuthStatus(): Promise<{ needsSetup: boolean; fixedPin: boolean }> {
+  return { needsSetup: false, fixedPin: true };
 }
 
-async function getClaimedAdmin(): Promise<{ username: string; passwordHash: string; salt: string } | null> {
-  const res = await dbExecute('SELECT username, password_hash, salt FROM admin_config WHERE id = ?', ['primary']);
-  if (res.rows.length === 0) return null;
-  const row = res.rows[0];
-  const passwordHash = String(row.password_hash || '').trim();
-  const salt = String(row.salt || '').trim();
-  if (!passwordHash || !salt) return null;
-  return {
-    username: String(row.username || ''),
-    passwordHash,
-    salt,
-  };
-}
-
-export async function getAuthStatus(): Promise<{ needsSetup: boolean; configuredViaEnv: boolean }> {
-  const envPass = getEnvPasscode();
-  if (envPass.length > 0) {
-    return { needsSetup: false, configuredViaEnv: true };
-  }
-  const claimed = await getClaimedAdmin();
-  return { needsSetup: !claimed, configuredViaEnv: false };
-}
-
-export async function setupFirstAdmin(usernameInput: string, passwordInput: string): Promise<{ token: string; username: string }> {
-  const envPass = getEnvPasscode();
-  if (envPass.length > 0) {
-    throw new Error('অ্যাডমিন পিন ইতিমধ্যেই সার্ভার এনভায়রনমেন্টে সেট করা আছে।');
-  }
-
-  const username = usernameInput.trim() || 'admin';
-  const password = normalizePinDigits(passwordInput);
-  if (password.length < 4) {
-    throw new Error('পিন কমপক্ষে ৪ অক্ষরের হতে হবে।');
-  }
-
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  const now = new Date().toISOString();
-
-  const existing = await getClaimedAdmin();
-  if (existing) {
-    throw new Error('অ্যাডমিন পিন ইতিমধ্যেই সেট করা হয়েছে। পিন দিয়ে লগইন করুন।');
-  }
-
-  await dbExecute(
-    `INSERT INTO admin_config (id, username, password_hash, salt, created_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET
-       username = excluded.username,
-       password_hash = excluded.password_hash,
-       salt = excluded.salt,
-       created_at = excluded.created_at`,
-    ['primary', username, derived, salt, now]
-  );
-
-  return { token: signToken(username), username };
-}
-
-export async function loginAdmin(usernameInput: string, passwordInput: string): Promise<{ token: string; username: string }> {
+export async function loginAdmin(
+  usernameInput: string,
+  passwordInput: string
+): Promise<{ token: string; username: string }> {
   const username = usernameInput.trim() || 'admin';
   const password = normalizePinDigits(passwordInput);
   if (!password) {
     throw new Error('পিন দিন।');
   }
 
-  const envPass = normalizePinDigits(getEnvPasscode());
-  if (envPass.length > 0) {
-    if (!constantTimeStringMatch(password, envPass)) {
-      throw new Error('ভুল পিন! আবার চেষ্টা করুন।');
-    }
-    return { token: signToken(username), username };
-  }
-
-  const claimed = await getClaimedAdmin();
-  if (!claimed) {
-    const err = new Error('প্রথমে প্রথমবারের মতো অ্যাডমিন পিন সেটআপ করুন।') as Error & {
-      needsSetup?: boolean;
-      statusCode?: number;
-    };
-    err.needsSetup = true;
-    err.statusCode = 409;
-    throw err;
-  }
-
-  const derived = crypto.scryptSync(password, claimed.salt, 64);
-  const stored = Buffer.from(claimed.passwordHash, 'hex');
-  if (derived.length !== stored.length || !crypto.timingSafeEqual(derived, stored)) {
+  const derived = crypto.scryptSync(password, FIXED_PIN_SALT, 64);
+  const expected = Buffer.from(FIXED_PIN_HASH, 'hex');
+  if (
+    derived.length !== expected.length ||
+    !crypto.timingSafeEqual(derived, expected)
+  ) {
     throw new Error('ভুল পিন! আবার চেষ্টা করুন।');
   }
 
-  return { token: signToken(claimed.username || 'admin'), username: claimed.username || 'admin' };
+  return { token: signToken(username), username };
 }
 
-export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+export function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): void {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'অননুমোদিত অ্যাক্সেস। অনুগ্রহ করে অ্যাডমিন লগইন করুন।' });
+    res.status(401).json({
+      error: 'অননুমোদিত অ্যাক্সেস। অনুগ্রহ করে অ্যাডমিন লগইন করুন।',
+    });
     return;
   }
 
   const token = authHeader.slice(7).trim();
   const payload = verifyToken(token);
   if (!payload) {
-    res.status(401).json({ error: 'সেশন মেয়াদ শেষ অথবা অবৈধ টোকেন। পুনরায় লগইন করুন।' });
+    res.status(401).json({
+      error: 'সেশন মেয়াদ শেষ অথবা অবৈধ টোকেন। পুনরায় লগইন করুন।',
+    });
     return;
   }
 

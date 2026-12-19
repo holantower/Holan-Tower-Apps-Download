@@ -4,8 +4,25 @@ import { Lock, X, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { defaultContent, type AppContent } from './defaultContent';
 import { SiteView } from './components/SiteView';
 import { AdminStudio } from './components/AdminStudio';
+import { fetchApiJson, formatFriendlyApiError } from './lib/http';
 
 const AUTO_SUBMIT_PIN_LENGTH = 4;
+
+let initialContentPromise: Promise<AppContent | null> | null = null;
+
+function fetchInitialContentOnce(): Promise<AppContent | null> {
+  if (!initialContentPromise) {
+    initialContentPromise = fetchApiJson<{ data?: AppContent }>('/api/content', {
+      cache: 'no-store',
+    })
+      .then(({ response, data }) => (response.ok && data?.data ? data.data : null))
+      .catch((e) => {
+        console.error('Content load error:', e);
+        return null;
+      });
+  }
+  return initialContentPromise;
+}
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
@@ -14,7 +31,6 @@ export default function App() {
 
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -58,37 +74,25 @@ export default function App() {
     }
   }, [darkMode]);
 
-  const checkAuthStatus = async () => {
-    try {
-      const res = await fetch('/api/auth/status', { cache: 'no-store' });
-      if (res.ok) {
-        const status = await res.json();
-        setNeedsAdminSetup(Boolean(status.needsSetup));
-      }
-    } catch {
-      // ignore probe error during initial load
-    }
-  };
-
   useEffect(() => {
+    let active = true;
     async function loadContent() {
       try {
-        const res = await fetch('/api/content', { cache: 'no-store' });
-        if (res.ok) {
-          const payload = await res.json();
-          if (payload?.data) {
-            setContent(payload.data);
-          }
+        const loaded = await fetchInitialContentOnce();
+        if (active && loaded) {
+          setContent(loaded);
         }
-      } catch (e) {
-        console.error('Content load error:', e);
       } finally {
-        setIsLoading(false);
+        if (active) {
+          setIsLoading(false);
+        }
       }
     }
 
-    loadContent();
-    void checkAuthStatus();
+    void loadContent();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const normalizeDigits = (raw: string): string => {
@@ -120,28 +124,27 @@ export default function App() {
     setLoginError('');
     setIsAuthSubmitting(true);
     try {
-      const endpoint = needsAdminSetup ? '/api/auth/setup' : '/api/auth/login';
-      const response = await fetch(endpoint, {
+      const { response, data: payload, rawText } = await fetchApiJson<{
+        token?: string;
+        error?: string;
+      }>('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin: cleaned }),
       });
 
-      const payload = await response.json().catch(() => null);
       if (!response.ok || !payload?.token) {
-        if (payload?.needsSetup) {
-          setNeedsAdminSetup(true);
-        }
-        if (response.status >= 500 || !payload) {
-          throw new Error(
-            payload?.error || 'সার্ভার সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
-          );
-        }
-        throw new Error(payload.error || 'ভুল পিন! আবার চেষ্টা করুন।');
+        throw new Error(
+          formatFriendlyApiError(
+            response.status,
+            payload?.error,
+            rawText,
+            'ভুল পিন! আবার চেষ্টা করুন।'
+          )
+        );
       }
 
       setAdminToken(String(payload.token));
-      setNeedsAdminSetup(false);
       handleCloseModal();
       showToast('এডমিন প্যানেলে স্বাগতম!');
     } catch (error: any) {
@@ -158,7 +161,7 @@ export default function App() {
     const digitsOnly = normalizeDigits(nextRaw).slice(0, 12);
     setPin(digitsOnly);
     if (loginError) setLoginError('');
-    if (!needsAdminSetup && digitsOnly.length === AUTO_SUBMIT_PIN_LENGTH) {
+    if (digitsOnly.length === AUTO_SUBMIT_PIN_LENGTH) {
       void submitPin(digitsOnly);
     }
   };
@@ -176,7 +179,10 @@ export default function App() {
     }
 
     try {
-      const response = await fetch('/api/content', {
+      const { response, data: payload, rawText } = await fetchApiJson<{
+        data?: AppContent;
+        error?: string;
+      }>('/api/content', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -185,12 +191,18 @@ export default function App() {
         body: JSON.stringify({ data: dataToSave }),
       });
 
-      const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (response.status === 401) {
           setAdminToken(null);
         }
-        throw new Error(payload.error || 'সার্ভারে সেভ করা যায়নি');
+        throw new Error(
+          formatFriendlyApiError(
+            response.status,
+            payload?.error,
+            rawText,
+            'সার্ভারে সেভ করা যায়নি'
+          )
+        );
       }
 
       if (payload?.data) {
@@ -218,22 +230,33 @@ export default function App() {
     }
 
     try {
-      const response = await fetch('/api/images/migrate', {
+      const { response, data: payload, rawText } = await fetchApiJson<{
+        content?: AppContent;
+        migratedCount?: number;
+        skippedCount?: number;
+        error?: string;
+      }>('/api/images/migrate', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
-      const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (response.status === 401) {
           setAdminToken(null);
         }
-        throw new Error(payload.error || 'ImageKit-এ ছবি স্থানান্তর ব্যর্থ হয়েছে');
+        throw new Error(
+          formatFriendlyApiError(
+            response.status,
+            payload?.error,
+            rawText,
+            'ImageKit-এ ছবি স্থানান্তর ব্যর্থ হয়েছে'
+          )
+        );
       }
       if (payload?.content) {
         setContent(payload.content);
       }
       showToast(
-        `ImageKit সিঙ্ক সম্পন্ন: ${payload.migratedCount ?? 0}টি আপলোড, ${payload.skippedCount ?? 0}টি ইতোমধ্যে সিঙ্ক করা আছে।`
+        `ImageKit সিঙ্ক সম্পন্ন: ${payload?.migratedCount ?? 0}টি আপলোড, ${payload?.skippedCount ?? 0}টি ইতোমধ্যে সিঙ্ক করা আছে।`
       );
       return payload?.content || null;
     } catch (error: any) {
@@ -284,10 +307,7 @@ export default function App() {
           content={content}
           darkMode={darkMode}
           onToggleTheme={() => setDarkMode((prev) => !prev)}
-          onOpenAdmin={() => {
-            setIsAdminModalOpen(true);
-            void checkAuthStatus();
-          }}
+          onOpenAdmin={() => setIsAdminModalOpen(true)}
         />
       )}
 
@@ -355,17 +375,13 @@ export default function App() {
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-blue-500/20 text-emerald-500 flex items-center justify-center mx-auto mb-3 border border-emerald-500/20">
                   <Lock size={28} />
                 </div>
-                <h3 className="text-2xl font-bold">
-                  {needsAdminSetup ? 'এডমিন পিন সেটআপ' : 'এডমিন প্যানেল'}
-                </h3>
+                <h3 className="text-2xl font-bold">এডমিন প্যানেল</h3>
                 <p
                   className={`mt-1.5 text-sm ${
                     darkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  {needsAdminSetup
-                    ? 'প্রথমবার ব্যবহারের জন্য একটি গোপন নম্বর পিন নির্ধারণ করুন'
-                    : 'পিন লিখলেই সাথে সাথে প্যানেল খুলে যাবে'}
+                  পিন লিখলেই সাথে সাথে প্যানেল খুলে যাবে
                 </p>
               </div>
 
@@ -415,11 +431,7 @@ export default function App() {
                   className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-500 hover:to-blue-500 text-white font-bold text-base shadow-lg shadow-emerald-500/25 transition-all disabled:opacity-60 flex items-center justify-center gap-2"
                 >
                   {isAuthSubmitting && <Loader2 size={18} className="animate-spin" />}
-                  {isAuthSubmitting
-                    ? 'যাচাই হচ্ছে...'
-                    : needsAdminSetup
-                      ? 'পিন সেট করে প্রবেশ করুন'
-                      : 'প্রবেশ করুন'}
+                  {isAuthSubmitting ? 'যাচাই হচ্ছে...' : 'প্রবেশ করুন'}
                 </button>
               </form>
             </motion.div>

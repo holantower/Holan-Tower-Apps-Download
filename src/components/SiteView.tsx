@@ -31,6 +31,7 @@ import {
   Phone,
   MapPin,
   Lock,
+  Smartphone,
 } from 'lucide-react';
 
 export const PREVIEW_ITEM_SELECTOR =
@@ -330,7 +331,7 @@ export function SiteView({
           <div className="absolute bottom-0 right-0 w-[800px] h-[600px] bg-blue-500/10 rounded-full blur-[100px] opacity-40"></div>
           {/* Grid Pattern */}
           <div
-            className={`absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-[0.03] ${
+            className={`absolute inset-0 opacity-[0.04] bg-[radial-gradient(#64748b_1px,transparent_1px)] [background-size:22px_22px] ${
               darkMode ? 'invert' : ''
             }`}
           ></div>
@@ -751,19 +752,24 @@ export function SiteView({
                       {item.desc}
                     </p>
                     <div
-                      className={`w-full h-32 md:h-40 lg:h-44 rounded-xl overflow-hidden border-2 ${
+                      className={`w-full h-32 md:h-40 lg:h-44 rounded-xl overflow-hidden border-2 flex items-center justify-center ${
                         darkMode
                           ? 'bg-slate-900 border-slate-700'
                           : 'bg-slate-200 border-slate-300'
                       }`}
                     >
-                      <SafeImage
-                        src={
-                          item.imageUrl || `https://picsum.photos/seed/step${idx}/400/300`
-                        }
-                        className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
-                        alt={item.title || `Step ${idx + 1}`}
-                      />
+                      {item.imageUrl ? (
+                        <SafeImage
+                          src={item.imageUrl}
+                          className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+                          alt={item.title || `Step ${idx + 1}`}
+                        />
+                      ) : (
+                        <Smartphone
+                          size={32}
+                          className={darkMode ? 'text-slate-600' : 'text-slate-400'}
+                        />
+                      )}
                     </div>
                   </div>
                 </div>
@@ -976,7 +982,7 @@ export function SiteView({
         className="scroll-mt-14 md:scroll-mt-16 py-24 relative overflow-hidden"
       >
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-600 to-blue-700"></div>
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
+        <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-15"></div>
 
         {/* Animated Circles */}
         <div className="absolute top-0 left-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-x-1/2 -translate-y-1/2"></div>

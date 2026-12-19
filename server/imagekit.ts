@@ -292,16 +292,31 @@ export async function uploadToImageKit(options: {
   form.append('useUniqueFileName', 'true');
 
   const authHeader = `Basic ${Buffer.from(`${ik.privateKey}:`).toString('base64')}`;
-  const response = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
-    method: 'POST',
-    headers: {
-      Authorization: authHeader,
-    },
-    body: form,
-  });
+  let response: globalThis.Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    response = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+      },
+      body: form,
+    });
+    if ((response.status === 429 || response.status >= 502) && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 450 * (attempt + 1)));
+      continue;
+    }
+    break;
+  }
+
+  if (!response) {
+    throw new Error('ImageKit সার্ভারে সংযোগ করা যায়নি।');
+  }
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
+    if (response.status === 429 || /rate\s*(limit|exceeded)/i.test(errText)) {
+      throw new Error('ImageKit আপলোড সীমা সাময়িকভাবে পূর্ণ। কিছুক্ষণ পর আবার চেষ্টা করুন।');
+    }
     throw new Error(`ImageKit আপলোড ব্যর্থ হয়েছে (${response.status}): ${errText}`);
   }
 

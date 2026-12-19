@@ -1,6 +1,6 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import { initDatabase, getStoredContent, saveStoredContent, getStorageMode } from './db.ts';
-import { getAuthStatus, setupFirstAdmin, loginAdmin, requireAdmin, hasEnvPasscode } from './auth.ts';
+import { getAuthStatus, loginAdmin, requireAdmin } from './auth.ts';
 import {
   fetchPublicImageBuffer,
   isAllowedProxyTarget,
@@ -109,8 +109,9 @@ export function createApiApp(): Express {
 
   app.use('/api', async (req: Request, res: Response, next: NextFunction) => {
     if (
-      hasEnvPasscode() &&
-      (req.path === '/auth/status' || req.path === '/auth/login' || req.path === '/health')
+      req.path === '/auth/status' ||
+      req.path === '/auth/login' ||
+      req.path === '/health'
     ) {
       next();
       return;
@@ -120,6 +121,12 @@ export function createApiApp(): Express {
       next();
     } catch (error) {
       console.error('Database initialization error:', error);
+      if (req.method === 'GET' && req.path === '/content') {
+        const fallback = await getStoredContent();
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ data: fallback });
+        return;
+      }
       res.status(500).json({ error: 'ডাটাবেজ সংযোগে সমস্যা হয়েছে।' });
     }
   });
@@ -180,23 +187,6 @@ export function createApiApp(): Express {
     }
   });
 
-  app.post('/api/auth/setup', async (req: Request, res: Response) => {
-    try {
-      const username = typeof req.body?.username === 'string' ? req.body.username : 'admin';
-      const secret =
-        typeof req.body?.pin === 'string'
-          ? req.body.pin
-          : typeof req.body?.password === 'string'
-            ? req.body.password
-            : '';
-      const result = await setupFirstAdmin(username, secret);
-      res.json(result);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'অ্যাডমিন সেটআপ ব্যর্থ হয়েছে।';
-      res.status(400).json({ error: message });
-    }
-  });
-
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
       const username = typeof req.body?.username === 'string' ? req.body.username : 'admin';
@@ -209,13 +199,8 @@ export function createApiApp(): Express {
       const result = await loginAdmin(username, secret);
       res.json(result);
     } catch (error) {
-      const errObj = error as { message?: string; needsSetup?: boolean; statusCode?: number };
-      const message = errObj?.message || 'লগইন ব্যর্থ হয়েছে।';
-      const status = typeof errObj?.statusCode === 'number' ? errObj.statusCode : 401;
-      res.status(status).json({
-        error: message,
-        ...(errObj?.needsSetup ? { needsSetup: true } : {}),
-      });
+      const message = error instanceof Error ? error.message : 'লগইন ব্যর্থ হয়েছে।';
+      res.status(401).json({ error: message });
     }
   });
 
