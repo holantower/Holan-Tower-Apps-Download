@@ -147,11 +147,11 @@ export function SiteView({
                   {content.buildingName}
                 </span>
                 <div
-                  className={`flex items-center gap-1 text-xs font-medium ${
+                  className={`flex items-center gap-0.5 text-[10px] leading-tight mt-0.5 font-medium ${
                     darkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  <MapPin size={12} />
+                  <MapPin size={9} className="shrink-0" />
                   <span>{content.location}</span>
                 </div>
               </div>
